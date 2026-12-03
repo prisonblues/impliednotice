@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+{% block title %}Editorial Review | {{ brand_name }}{% endblock %}
+
+{% block content %}
+<div class="event-meta">
+  <span class="badge badge-draft">Editorial Review</span>
+  <span class="mono">Signed in via edge as: {{ reviewer }}</span>
+</div>
+
+<h1>Editorial Review Queue</h1>
+<p class="lead">
+  Automated collectors capture raw snapshots and draft candidate events on key changes.
+  Human review decides significance, adds plain-English context and publishes stable Event Cards.
+</p>
+
+<div class="filter-bar">
+  <a class="btn" href="{{ url_for('review.new_event') }}">+ New Manual Event Card</a>
+  <form method="post" action="{{ url_for('review.trigger_collect') }}" style="display:inline;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-secondary" type="submit">Request Forced Check of All Sources</button>
+  </form>
+</div>
+
+{% if collector_requests %}
+<section class="section">
+  <div class="section-head">
+    <h2>Recent Collection Requests</h2>
+  </div>
+  <p class="small muted">The collector serves a request on its next wake. This page does not run checks itself.</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Requested</th><th>By</th><th>Scope</th><th>Handled</th><th>Result</th></tr>
+      </thead>
+      <tbody>
+        {% for req in collector_requests %}
+        <tr>
+          <td class="mono small">{{ req.requested_at | utc_sec }}</td>
+          <td class="mono small">{{ req.requested_by or '—' }}</td>
+          <td class="mono small">{{ req.source_slug or 'all sources' }}</td>
+          <td class="mono small">{{ (req.handled_at | utc_sec) if req.handled_at else 'pending' }}</td>
+          <td class="small">{{ req.result or '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+<section class="section">
+  <div class="section-head">
+    <h2>Drafts Awaiting Review ({{ drafts | length }})</h2>
+  </div>
+  {% if drafts %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Observed</th><th>Source</th><th>Significance</th><th>Title</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for ev in drafts %}
+          <tr>
+            <td class="mono small">{{ ev.observed_at | utc }}</td>
+            <td>{{ ev.source.name if ev.source else ev.feed }}</td>
+            <td><span class="badge badge-{{ ev.significance }}">{{ significance_labels.get(ev.significance, ev.significance) }}</span></td>
+            <td><strong>{{ ev.title }}</strong><div class="small muted">{{ ev.summary[:120] }}</div></td>
+            <td><a class="btn btn-secondary" href="{{ url_for('review.edit_event', event_id=ev.id) }}">Review</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="card small muted">No non-routine draft events awaiting review.</div>
+  {% endif %}
+
+  {% if routine_count %}
+    <details style="margin-top: 14px;">
+      <summary class="small muted" style="cursor: pointer;">
+        Routine observations not queued for review ({{ routine_count }})
+      </summary>
+      <div class="table-wrap" style="margin-top: 10px;">
+        <table>
+          <thead>
+            <tr><th>Observed</th><th>Source</th><th>Title</th><th></th></tr>
+          </thead>
+          <tbody>
+            {% for ev in routine_drafts %}
+            <tr>
+              <td class="mono small">{{ ev.observed_at | utc }}</td>
+              <td>{{ ev.source.name if ev.source else ev.feed }}</td>
+              <td>{{ ev.title }}</td>
+              <td><a class="small" href="{{ url_for('review.edit_event', event_id=ev.id) }}">Inspect</a></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  {% endif %}
+</section>
+
+<section class="section">
+  <div class="section-head">
+    <h2>Published Event Cards ({{ published | length }})</h2>
+  </div>
+  {% if published %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Published</th><th>Significance</th><th>Title</th><th>Reviewer</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for ev in published %}
+          <tr>
+            <td class="mono small">{{ (ev.published_at or ev.observed_at) | utc }}</td>
+            <td><span class="badge badge-{{ ev.significance }}">{{ significance_labels.get(ev.significance, ev.significance) }}</span></td>
+            <td><a href="{{ url_for('public.event_detail', slug=ev.slug) }}">{{ ev.title }}</a></td>
+            <td class="mono small">{{ ev.reviewed_by or '—' }}</td>
+            <td><a class="small" href="{{ url_for('review.edit_event', event_id=ev.id) }}">Edit</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="card small muted">No published event cards yet.</div>
+  {% endif %}
+</section>
+
+<section class="section" id="storage">
+  <div class="section-head">
+    <h2>Evidence Storage</h2>
+  </div>
+  {% set evidence = storage.evidence %}
+  {% set proj = storage.projection %}
+  <p class="small muted">
+    Every check stores the bytes it received. The projection is a straight line from the last
+    seven days of growth against a {{ format_bytes(proj.budget_bytes) }} budget
+    (<span class="mono">EVIDENCE_STORAGE_BUDGET_GB</span>).
+  </p>
+  <div class="table-wrap">
+    <table>
+      <tbody>
+        <tr><th>Evidence blobs / items</th><td class="mono small">{{ evidence.blobs }} / {{ evidence['items'] }}</td></tr>
+        <tr><th>Bytes as received</th><td class="mono small">{{ format_bytes(evidence.raw_bytes) }}</td></tr>
+        <tr><th>Bytes stored (compressed)</th><td class="mono small">{{ format_bytes(evidence.stored_bytes) }}</td></tr>
+        <tr><th>Evidence on disk</th><td class="mono small">{{ format_bytes(proj.used_bytes) }}{% if proj.used_fraction is not none %} ({{ '%.1f' | format(proj.used_fraction * 100) }}% of budget){% endif %}</td></tr>
+        <tr><th>Whole database on disk</th><td class="mono small">{{ format_bytes(storage.database_bytes) }}</td></tr>
+        <tr><th>Stored growth, last 24 h</th><td class="mono small">{{ format_bytes(evidence.growth_24h.stored_bytes) }}</td></tr>
+        <tr><th>Stored growth, last 7 d</th><td class="mono small">{{ format_bytes(evidence.growth_7d.stored_bytes) }}</td></tr>
+        <tr><th>Days until budget</th><td class="mono small">{% if proj.days_until_budget is none %}no growth observed{% else %}{{ '%.0f' | format(proj.days_until_budget) }}{% endif %}</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <details style="margin-top: 14px;">
+    <summary class="small muted" style="cursor: pointer;">Tables ({{ storage.tables | length }})</summary>
+    <div class="table-wrap" style="margin-top: 10px;">
+      <table>
+        <thead>
+          <tr><th>Table</th><th>Rows</th><th>On disk</th></tr>
+        </thead>
+        <tbody>
+          {% for row in storage.tables %}
+          <tr>
+            <td class="mono small">{{ row.table }}</td>
+            <td class="mono small">{{ '' if row.rows_exact else '~' }}{{ row.rows }}</td>
+            <td class="mono small">{{ format_bytes(row.bytes) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+</section>
+{% endblock %}

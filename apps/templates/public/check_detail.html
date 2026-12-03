@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block title %}Check #{{ run.id }} ({{ run.source.name }}) | {{ brand_name }}{% endblock %}
+
+{% block content %}
+<p class="small">
+  <a href="{{ url_for('public.checks_log') }}">← Ping Log</a> ·
+  <a href="{{ url_for('public.source_detail', slug=run.source.slug) }}">{{ run.source.name }}</a>
+</p>
+
+<div class="event-meta">
+  <span class="badge badge-{{ run.outcome }}">{{ run.outcome }}</span>
+  <span class="mono">{{ run.checked_at | utc_sec }}</span>
+</div>
+
+<h1>Check #{{ run.id }}: {{ run.source.name }}</h1>
+
+<div class="card">
+  <table>
+    <tbody>
+      <tr><th>Target URL</th><td class="mono small">{{ run.target_url }}</td></tr>
+      <tr><th>HTTP Status</th><td class="mono">{{ run.http_status or '—' }}</td></tr>
+      <tr><th>Latency</th><td class="mono">{{ run.latency_ms if run.latency_ms is not none else '—' }} ms</td></tr>
+      <tr><th>Cache-Control</th><td class="mono small">{{ run.cache_control or '—' }}{% if run.cache_max_age is not none %} (max-age={{ run.cache_max_age }}s){% endif %}</td></tr>
+      <tr><th>ETag / Last-Modified</th><td class="mono small">{{ run.etag or '—' }} / {{ run.last_modified or '—' }}</td></tr>
+      <tr><th>Next Due</th><td class="mono small">{{ run.next_due_at | utc }}</td></tr>
+      <tr><th>Vantage</th><td class="mono small">{{ run.vantage or '—' }}</td></tr>
+      <tr>
+        <th>{{ 'Evidence Snapshot' if run.source.kind == 'dnssec_doh' else 'JWKS Snapshot' }}</th>
+        <td class="mono small">
+          {% if run.snapshot %}
+            <a href="{{ url_for('public.snapshot_detail', sha256_prefix=run.snapshot.sha256[:16]) }}">{{ run.snapshot.sha256 }}</a>
+            ({{ run.snapshot.key_count }} keys) ·
+            <a href="{{ url_for('public.snapshot_raw_json', sha256_prefix=run.snapshot.sha256[:16]) }}">raw .json</a>
+          {% else %}—{% endif %}
+        </td>
+      </tr>
+      <tr>
+        <th>Discovery Snapshot</th>
+        <td class="mono small">
+          {% if run.discovery_snapshot %}
+            <a href="{{ url_for('public.snapshot_detail', sha256_prefix=run.discovery_snapshot.sha256[:16]) }}">{{ run.discovery_snapshot.sha256 }}</a>
+          {% else %}—{% endif %}
+        </td>
+      </tr>
+      {% if run.error_message %}
+      <tr><th>Error</th><td class="mono small">{{ run.error_message | check_error }}</td></tr>
+      {% endif %}
+    </tbody>
+  </table>
+</div>
+
+{% if evidence_items %}
+<section class="section" id="raw-evidence">
+  <h2>Raw Evidence Captured ({{ evidence_items | length }})</h2>
+  <p class="small muted">
+    Bytes exactly as received during this check. Each download carries a
+    <span class="mono">Content-Digest</span> header matching the SHA-256 shown here.
+  </p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Artefact</th><th>Content type</th><th>Size</th><th>SHA-256</th><th>Capture context</th></tr>
+      </thead>
+      <tbody>
+        {% for item in evidence_items %}
+        <tr>
+          <td class="mono small">{{ item.label }}</td>
+          <td class="mono small">{{ item.content_type }}</td>
+          <td class="mono small">{{ item.blob.size_bytes }} bytes</td>
+          <td class="mono small">
+            <a href="{{ url_for('public.evidence_download', sha256_hex=item.blob.sha256) }}" rel="nofollow">{{ item.blob.sha256 }}</a>
+          </td>
+          <td class="mono small">
+            {% for key, value in (item.meta or {}).items() %}
+              <div>{{ key }}: {{ (value if value is string else value | tojson) | truncate(160, true) }}</div>
+            {% else %}—{% endfor %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+{% set signing = run.snapshot.parsed_json.get('soa_signing') if run.snapshot and run.snapshot.parsed_json and run.source.kind == 'dnssec_doh' else none %}
+{% if signing %}
+<section class="section">
+  <h2>SOA Signing Evidence</h2>
+  {% if signing.signers %}
+    <p>{{ {'validated': 'Validated through the DNSSEC chain to the pinned root trust anchors.', 'self_consistent': 'Signatures check against the observed DNSKEY set; the chain to the root was not completed.', 'verified': 'Verified against the observed DNSKEY set.', 'partial': 'Partially verified against the observed DNSKEY set.', 'bogus': 'Signatures failed validation.'}.get(signing.status, 'Signers observed.') }}</p>
+    <ul class="mono small">
+      {% for key in signing.signers %}
+      <li>DNSKEY #{{ key.key_tag }} · algorithm {{ key.algorithm }}{% if key.rsa_size %} · RSA-{{ key.rsa_size }}{% endif %}</li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p>{{ {'unsigned': 'The sampled SOA carried no signature.', 'bogus': 'The sampled SOA signature failed validation.', 'indeterminate': 'Signed SOA evidence could not be fetched.', 'unverifiable': 'The sampled SOA signature could not be verified.', 'unavailable': 'Signed SOA evidence was unavailable.'}.get(signing.status, 'Awaiting evidence.') }}</p>
+  {% endif %}
+  {% set diff = run.diff_summary or {} %}
+  {% for keys, label in [(diff.get('soa_signers_added'), 'New signers observed'), (diff.get('soa_signers_removed'), 'Previously observed signers absent')] if keys %}
+    <p class="small">{{ label }} · {% for key in keys %}#{{ key.key_tag }}{{ ', ' if not loop.last else '' }}{% endfor %}</p>
+  {% endfor %}
+  {% if signing.records %}
+    <a class="small" href="{{ url_for('public.snapshot_raw_json', sha256_prefix=run.snapshot.sha256) }}">Download the SOA, RRSIG and DNSKEY evidence</a>
+  {% elif run.evidence_items %}
+    <p class="small">The DNS responses exactly as received are listed under raw evidence on this page.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if run.diff_summary and not signing %}
+<section class="section">
+  <h2>Observed Key Diff</h2>
+  <div class="card">
+    <p class="small">
+      Added: <strong>{{ run.diff_summary.added | length }}</strong> ·
+      Removed: <strong>{{ run.diff_summary.removed | length }}</strong> ·
+      Retained: <strong>{{ run.diff_summary.retained_count }}</strong>
+    </p>
+    {% if run.diff_summary.added %}
+      <h3>Added Keys</h3>
+      <ul class="mono small">
+        {% for k in run.diff_summary.added %}
+          <li>+ {{ k.thumbprint }} (kid={{ k.kid or 'none' }}, {{ k.kty }}{% if k.key_size %}-{{ k.key_size }}{% endif %}, alg={{ k.alg or '—' }})</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    {% if run.diff_summary.removed %}
+      <h3>Removed Keys</h3>
+      <ul class="mono small">
+        {% for k in run.diff_summary.removed %}
+          <li>- {{ k.thumbprint }} (kid={{ k.kid or 'none' }}, {{ k.kty }}{% if k.key_size %}-{{ k.key_size }}{% endif %}, alg={{ k.alg or '—' }})</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Ambiguous snapshot address {{ prefix }} | {{ brand_name }}{% endblock %}
+
+{% block content %}
+<h1>Several Snapshots Match This Address</h1>
+<p class="lead">
+  The prefix <span class="mono">{{ prefix }}</span> matches more than one archived document.
+  Choose the full SHA-256 address you want.
+</p>
+
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th>SHA-256 address</th><th>Source</th><th>Kind</th><th>First seen (UTC)</th></tr>
+    </thead>
+    <tbody>
+      {% for item in candidates %}
+      <tr>
+        <td class="mono small">
+          <a href="{{ url_for('public.snapshot_detail', sha256_prefix=item.sha256, source=item.source_slug, kind=item.kind) }}">{{ item.sha256 }}</a>
+        </td>
+        <td><a href="{{ url_for('public.source_detail', slug=item.source_slug) }}">{{ item.source_name }}</a></td>
+        <td class="mono small">{{ item.kind }}</td>
+        <td class="mono small">{{ item.first_seen_at }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if truncated %}
+  <p class="small muted">Only the first {{ candidates | length }} matches are listed. Use a longer prefix.</p>
+{% endif %}
+{% endblock %}

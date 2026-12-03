@@ -1,0 +1,367 @@
+{% extends "base.html" %}
+{% from "includes/icons.html" import confirmed_badge, event_badge, numbered_badge, source_badges with context %}
+{% from "includes/key_popover.html" import key_popover %}
+{% block title %}{{ source.name }} | Crypto Canary | {{ brand_name }}{% endblock %}
+{% block description %}Live cryptographic canary log for {{ source.name }} ({{ source.operator }}): SHA-256 snapshots, key and algorithm state, and verifiable ping history.{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/live-charts.css') }}">
+{% endblock %}
+
+{% block content %}
+<p class="small"><a href="{{ url_for('public.index') }}">← Back to Live Watch</a></p>
+
+<div class="event-meta">
+  {{ source_badges(summary) }}
+  {% if summary.profile.is_control %}
+    <span class="badge badge-control" title="Excluded from cross-operator corroboration">Self-Check Control</span>
+  {% endif %}
+  <span style="color: var(--ink); font-weight: 600;">{{ summary.stability_label }}</span>
+  <span class="mono">{{ source.feed }}</span>
+  <span>Operator: <strong>{{ source.operator }}</strong></span>
+</div>
+
+<h1>{{ source.name }}</h1>
+<p class="lead">{{ summary.profile.what_it_means }}</p>
+
+{% for notice in confirmed_notices %}
+  <p>{{ confirmed_badge() }} <a href="{{ url_for('public.event_detail', slug=notice.slug) }}">{{ notice.title }}</a></p>
+{% endfor %}
+
+<div class="grid-2">
+  <div class="card small">
+    <h3 style="margin-top: 0;">Collection &amp; Coverage</h3>
+    <div><strong>Current Observed State:</strong> <span class="mono">{{ summary.metric_label }}: {{ summary.metric_value }}</span>{% if summary.metric_detail %} <span class="mono muted">({{ summary.metric_detail }})</span>{% endif %}</div>
+    <div><strong>Stability:</strong> {{ summary.stability_label }}</div>
+    <div><strong>Discovery / Target URL:</strong> <span class="mono">{{ source.discovery_url or '—' }}</span></div>
+    {% if source.kind == 'oidc_jwks' %}
+      <div><strong>Active JWKS URL:</strong> <span class="mono">{{ source.jwks_url or 'resolved on first check' }}</span></div>
+    {% endif %}
+    {% if source.reference_url %}
+      <div><strong>Operator documentation:</strong> <a href="{{ source.reference_url }}" rel="noopener noreferrer">{{ source.reference_url }}</a></div>
+    {% endif %}
+    <div><strong>Total checks logged:</strong> <span class="mono">{{ summary.total_checks }}</span> ({{ summary.error_checks }} errors · {{ summary.change_count }} observed changes)</div>
+    <div><strong>Cadence baseline:</strong> {{ summary.history_days }}d / {{ source.baseline_days_required }}d target ({% if summary.baseline_mature %}established{% else %}building; structural shifts still trigger immediately{% endif %})</div>
+    <p class="muted" style="margin-bottom: 0;">{{ source.coverage_note }}</p>
+  </div>
+
+  <div class="card small">
+    <h3 style="margin-top: 0;">What counts as a shift?</h3>
+    {% for level in signal_levels %}
+      <p>{{ numbered_badge(level, 11) }} {{ summary.profile.triggers[level.code] }}</p>
+    {% endfor %}
+  </div>
+</div>
+
+{% set signing = evidence_snapshot.parsed_json.get('soa_signing') if evidence_snapshot and evidence_snapshot.parsed_json and source.kind == 'dnssec_doh' else none %}
+{% if strength or source.kind == 'dnssec_doh' %}
+<section class="section" aria-labelledby="source-strength-title">
+  <div class="section-head">
+    <h2 id="source-strength-title">Observed Cryptographic Strength</h2>
+    {% if evidence_snapshot %}
+      <a class="small" href="{{ url_for('public.snapshot_detail', sha256_prefix=evidence_snapshot.sha256) }}">View archived evidence →</a>
+    {% endif %}
+  </div>
+  {% if source.kind == 'dnssec_doh' %}
+    <p class="small">
+      {% if signing and signing.signers %}
+        {{ {'validated': 'SOA signers validated to the root trust anchors in the latest snapshot', 'self_consistent': 'SOA signers consistent with the observed DNSKEY set (chain to the root not completed)', 'bogus': 'SOA signers that failed validation in the latest snapshot', 'partial': 'Verified SOA signers in the latest snapshot (some signatures could not be verified)'}.get(signing.status, 'Verified SOA signers in the latest snapshot') }}
+        {% for signer in signing.signers %}
+          <span class="mono">#{{ signer.key_tag }}{% if signer.rsa_size %} · RSA-{{ signer.rsa_size }}{% endif %}</span>{{ ',' if not loop.last else '.' }}
+        {% endfor %}
+      {% elif signing %}
+        SOA signing evidence {{ {'unsigned': 'showed no signature', 'bogus': 'failed validation', 'indeterminate': 'could not be fetched', 'unverifiable': 'could not be verified', 'unavailable': 'was unavailable'}.get(signing.status, 'is unavailable') }} at the latest successful check.
+      {% else %}
+        Awaiting a check that captures signed SOA evidence.
+      {% endif %}
+    </p>
+  {% endif %}
+  {% for score in strength.values() %}
+    <p class="small">
+      <strong>{{ score.label }}</strong>
+      {% for option in score.options %}
+        <span class="mono">{{ option.algorithm }} · {{ option.bits }}-bit tier</span>{{ ',' if not loop.last else '.' }}
+      {% endfor %}
+      {% if score.bits < score.benchmark_bits %}<strong class="strength-below">Below the benchmark.</strong>{% endif %}
+      <a href="{{ score.reference_url }}">NIST {{ score.benchmark_bits }}-bit reference</a>
+    </p>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if published_events %}
+<section class="section" aria-label="Published event cards for {{ source.name }}">
+  <div class="section-head">
+    <h2>Published Event Cards ({{ published_events | length }})</h2>
+    <a class="small" href="{{ url_for('public.events_list') }}">All events →</a>
+  </div>
+  {% for ev in published_events %}
+    <article class="event-card significance-{{ ev.significance }}">
+      <div class="event-meta">
+        {{ event_badge(ev.significance) }}
+        <span class="mono">{{ ev.observed_at | utc }}</span>
+      </div>
+      <h3><a href="{{ url_for('public.event_detail', slug=ev.slug) }}">{{ ev.title }}</a></h3>
+      <p>{{ ev.summary }}</p>
+      {% if ev.uncertainty_note %}
+        <div class="uncertainty-box">
+          <strong>What remains uncertain:</strong> {{ ev.uncertainty_note }}
+        </div>
+      {% endif %}
+    </article>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if replicate_guide and (replicate_guide.commands or replicate_guide.links) %}
+<section class="section" aria-label="Replicate this check yourself">
+  <div class="replicate-card">
+    <div style="display:flex; justify-content:space-between; align-items:baseline; gap:10px; flex-wrap:wrap;">
+      <h2 style="margin: 0; font-size: 1.14rem;">{{ replicate_guide.title }}</h2>
+      <span class="mono small muted">Replicate this check yourself</span>
+    </div>
+    <p class="small muted" style="margin: 4px 0 0;">{{ replicate_guide.subtitle }}</p>
+
+    {% for cmd in replicate_guide.commands %}
+      <div class="replicate-cmd-block">
+        <div class="replicate-cmd-head">
+          <span>{{ cmd.label }}</span>
+          <button type="button" class="key-popover-copy" data-copy-text="{{ cmd.command }}">Copy command</button>
+        </div>
+        <pre class="replicate-pre"><code>{{ cmd.command }}</code></pre>
+      </div>
+    {% endfor %}
+
+    {% if replicate_guide.links %}
+      <div class="replicate-links">
+        {% for label, href in replicate_guide.links %}
+          <a href="{{ href }}" rel="noopener noreferrer">{{ label }} ↗</a>
+        {% endfor %}
+      </div>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
+{% if source.slug == 'mozilla-onecrl' %}
+<section class="section" aria-label="Mozilla OneCRL historical revocations">
+  <article class="live-chart-card" id="card-source-onecrl">
+    <div class="live-chart-head">
+      <div>
+        <span class="live-chart-fig">WebPKI Revocation Archive · mozilla-onecrl</span>
+        <h2 style="margin: 0; font-size: 1.16rem;">Mozilla OneCRL Historical Revocations</h2>
+      </div>
+      <div class="live-chart-actions">
+        <button type="button" class="live-pill-btn is-active" data-onecrl-mode="year">Yearly</button>
+        <button type="button" class="live-pill-btn" data-onecrl-mode="month">Monthly</button>
+        <button type="button" class="live-png-btn" data-download-chart="onecrl" data-download-name="mozilla-onecrl-history">Download PNG (2x)</button>
+      </div>
+    </div>
+    <p class="live-chart-desc">
+      Mozilla publishes creation dates for individual OneCRL entries. The chart groups records in the latest archived snapshot by those dates, including entries from before our first check.
+    </p>
+    <div id="chart-live-onecrl" class="live-chart-canvas height-compact"></div>
+    <div class="live-chart-foot">
+      <span id="foot-live-onecrl">Loading OneCRL history…</span>
+      <span class="mono">Source: /api/charts.json?source=mozilla-onecrl</span>
+    </div>
+  </article>
+</section>
+{% endif %}
+
+{% if source.kind == 'oidc_jwks' or active_keys %}
+<section class="section">
+  <div class="section-head">
+    <h2>Active Signing Keys ({{ active_keys | length }})</h2>
+    <span class="small muted">Identified by RFC 7638 SHA-256 public-key thumbprint · open a key to inspect its public material</span>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>RFC 7638 Thumbprint</th>
+          <th>Key ID (kid)</th>
+          <th>Type / Size</th>
+          <th>Alg</th>
+          <th>First Seen</th>
+          <th>Last Seen</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for k in active_keys %}
+        {% set kp = key_preview_map.get(k.id) %}
+        <tr>
+          <td class="mono small">
+            {% set popover_id = 'key-' ~ k.id %}
+            <button type="button" class="key-popover-trigger mono" popovertarget="{{ popover_id }}" aria-haspopup="dialog" title="{{ k.thumbprint }}">
+              <span>{{ k.thumbprint[:20] }}…</span>
+              <span class="key-popover-hint">Inspect</span>
+            </button>
+            {{ key_popover(popover_id, 'Public signing key', [kp], summary.latest_ok.snapshot if summary.latest_ok else none) }}
+          </td>
+          <td class="mono small">{{ k.kid or '—' }}</td>
+          <td class="mono">{{ k.kty }}{% if k.curve %} {{ k.curve }}{% elif k.key_size %}-{{ k.key_size }}{% endif %}</td>
+          <td class="mono">{{ k.alg or '—' }}</td>
+          <td class="mono small">{{ k.first_seen_at | utc }}</td>
+          <td class="mono small">{{ k.last_seen_at | utc }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="muted">No active keys observed yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+{% if timeline.bars %}
+<section class="section">
+  <div class="section-head">
+    <h2>Key Co-Publication &amp; Lifespan Timeline</h2>
+    <span class="small mono muted">{{ timeline.window_start | utc }} → {{ timeline.window_end | utc }}</span>
+  </div>
+  <div class="card">
+    {% for bar in timeline.bars %}
+    <div class="timeline-row">
+      <div class="small">
+        <div class="mono" title="{{ bar.key.thumbprint }}">{{ bar.key.thumbprint[:14] }}…</div>
+        <div class="muted">{{ bar.label }} · {{ bar.key.status }}</div>
+      </div>
+      <div class="timeline-track" title="{{ bar.key.first_seen_at | utc }} → {{ (bar.key.retired_at or now) | utc }}">
+        <div class="timeline-bar {% if bar.key.status != 'active' %}retired{% endif %}"
+             style="left: {{ bar.left_pct }}%; width: {{ bar.width_pct }}%;"></div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if retired_keys %}
+<section class="section">
+  <div class="section-head">
+    <h2>Retired Keys ({{ retired_keys | length }})</h2>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Thumbprint</th>
+          <th>kid</th>
+          <th>Type / Size</th>
+          <th>First Seen</th>
+          <th>Retired At</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for k in retired_keys %}
+        {% set kp = key_preview_map.get(k.id) %}
+        <tr>
+          <td class="mono small">
+            {% set popover_id = 'key-' ~ k.id %}
+            <button type="button" class="key-popover-trigger mono" popovertarget="{{ popover_id }}" aria-haspopup="dialog" title="{{ k.thumbprint }}">
+              <span>{{ k.thumbprint[:20] }}…</span>
+              <span class="key-popover-hint">Inspect</span>
+            </button>
+            {{ key_popover(popover_id, 'Retired public signing key', [kp], none) }}
+          </td>
+          <td class="mono small">{{ k.kid or '—' }}</td>
+          <td class="mono">{{ k.kty }}{% if k.curve %} {{ k.curve }}{% elif k.key_size %}-{{ k.key_size }}{% endif %}</td>
+          <td class="mono small">{{ k.first_seen_at | utc }}</td>
+          <td class="mono small">{{ k.retired_at | utc }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+<!-- Live ECharts Ping Latency & Outcome Chart (No-JS falls back to table below) -->
+<section class="section" id="source-latency-root"
+         data-charts-url="{{ url_for('public.api_charts', source=source.slug) }}"
+         aria-label="Ping latency and outcome chart for {{ source.name }}">
+  <article class="live-chart-card">
+    <div class="live-chart-head">
+      <div>
+        <span class="live-chart-fig">Live Check Telemetry · {{ source.slug }}</span>
+        <h2 style="margin: 0; font-size: 1.16rem;">Ping Latency &amp; Outcome History</h2>
+      </div>
+      <div class="live-chart-actions">
+        <button type="button" class="live-png-btn" data-download-chart="source-latency" data-download-name="{{ source.slug }}-latency">Download PNG (2x)</button>
+      </div>
+    </div>
+    <p class="live-chart-desc">
+      Response time helps diagnose collection delays and failures. It includes network travel time and server response time. Open a bar to inspect the check and its outcome.
+    </p>
+    <div id="chips-source-latency" class="live-breakdown-chips" style="margin-bottom: 8px;"></div>
+    <div id="chart-source-latency" class="live-chart-canvas height-source"></div>
+    <noscript>
+      <p class="small muted">Interactive latency chart requires JavaScript; every raw check is listed in the table below.</p>
+    </noscript>
+    <div class="live-chart-foot">
+      <span id="foot-source-latency">Loading recent checks for {{ source.name }}…</span>
+      <span class="mono">Source: /api/charts.json?source={{ source.slug }}</span>
+    </div>
+  </article>
+</section>
+
+<section class="section">
+  <div class="section-head">
+    <h2>Transparent Ping Log for {{ source.name }}</h2>
+    <span class="small muted">Every scheduled &amp; manual check</span>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Check</th>
+          <th>Checked At</th>
+          <th>Outcome</th>
+          <th>HTTP</th>
+          <th>Latency</th>
+          <th>Cache-Control / ETag</th>
+          <th>Snapshot</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for run in checks_page.items %}
+        <tr>
+          <td class="mono"><a href="{{ url_for('public.check_detail', run_id=run.id) }}">#{{ run.id }}</a></td>
+          <td class="mono small">{{ run.checked_at | utc_sec }}</td>
+          <td><span class="badge badge-{{ run.outcome }}">{{ run.outcome }}</span></td>
+          <td class="mono">{{ run.http_status or '—' }}</td>
+          <td class="mono">{{ run.latency_ms if run.latency_ms is not none else '—' }}ms</td>
+          <td class="mono small muted">
+            {{ run.cache_control or '—' }}
+            {% if run.etag %}<br>ETag: {{ run.etag[:24] }}{% endif %}
+          </td>
+          <td class="mono small">
+            {% if run.snapshot %}
+              <a href="{{ url_for('public.snapshot_detail', sha256_prefix=run.snapshot.sha256[:16]) }}">{{ run.snapshot.sha256[:12] }}</a>
+            {% elif run.error_message %}
+              <span class="muted">{{ run.error_message | check_error }}</span>
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="muted">No checks recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if checks_page.pages > 1 %}
+  <div class="pagination">
+    {% if checks_page.has_prev %}
+      <a href="{{ url_for('public.source_detail', slug=source.slug, page=checks_page.prev_num) }}">← Newer</a>
+    {% endif %}
+    <span class="muted">Page {{ checks_page.page }} of {{ checks_page.pages }}</span>
+    {% if checks_page.has_next %}
+      <a href="{{ url_for('public.source_detail', slug=source.slug, page=checks_page.next_num) }}">Older →</a>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+
+{% include "includes/live_charts.html" %}
+{% endblock %}

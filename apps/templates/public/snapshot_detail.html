@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Snapshot {{ snap.sha256[:12] }} | {{ brand_name }}{% endblock %}
+
+{% block content %}
+<p class="small">
+  <a href="{{ url_for('public.source_detail', slug=snap.source.slug) }}">← {{ snap.source.name }}</a>
+</p>
+
+<div class="event-meta">
+  <span class="badge badge-ok">{{ snap.kind }}</span>
+  <span class="mono">Download SHA-256 {{ payload_sha256 }}</span>
+</div>
+
+<h1>Immutable Raw Snapshot</h1>
+
+<div class="card small">
+  {% if snap.sha256 != payload_sha256 %}
+    {% if snap.kind == 'dnssec' %}
+      <div><strong>Legacy archive address</strong> <span class="mono">{{ snap.sha256 }}</span></div>
+      <p>Earlier DNSSEC captures used a posture fingerprint as the archive address.</p>
+    {% else %}
+      <div><strong>Stored archive address</strong> <span class="mono">{{ snap.sha256 }}</span></div>
+      <p>The stored address and the digest of the archived bytes differ.</p>
+    {% endif %}
+    <p>Use the download SHA-256 above to verify the bytes served here.</p>
+  {% endif %}
+  <div><strong>Source:</strong> {{ snap.source.name }} ({{ snap.source.operator }})</div>
+  {% if other_copies %}
+    <div><strong>Same address also archived under:</strong>
+      {% for other in other_copies %}
+        <a href="{{ url_for('public.snapshot_detail', sha256_prefix=other.sha256, source=other.source.slug, kind=other.kind) }}">{{ other.source.name }} ({{ other.kind }})</a>{{ ', ' if not loop.last else '' }}
+      {% endfor %}
+    </div>
+  {% endif %}
+  <div><strong>First seen:</strong> <span class="mono">{{ snap.first_seen_at | utc_sec }}</span></div>
+  <div><strong>Last seen:</strong> <span class="mono">{{ snap.last_seen_at | utc_sec }}</span></div>
+  {% if snap.key_count is not none %}
+    <div><strong>Key count:</strong> <span class="mono">{{ snap.key_count }}</span></div>
+  {% endif %}
+  <div style="margin-top: 8px;">
+    <a class="btn btn-secondary" href="{{ url_for('public.snapshot_raw_json', sha256_prefix=snap.sha256) }}">Download Raw JSON</a>
+  </div>
+</div>
+
+{% if snap.key_thumbprints %}
+<section class="section">
+  <h2>RFC 7638 Public-Key Thumbprints</h2>
+  <div class="card">
+    <ol class="mono small" style="margin: 0; padding-left: 20px;">
+      {% for tp in snap.key_thumbprints %}
+        <li>{{ tp }}</li>
+      {% endfor %}
+    </ol>
+  </div>
+</section>
+{% endif %}
+
+<section class="section">
+  <h2>Raw Document</h2>
+  {% if truncated %}
+    <p class="small muted">
+      This document is large. The first {{ inline_limit }} characters are shown.
+      <a href="{{ url_for('public.snapshot_raw_json', sha256_prefix=snap.sha256, source=snap.source.slug, kind=snap.kind) }}">Download the complete JSON</a>.
+    </p>
+  {% endif %}
+  <pre class="raw-json">{{ pretty_json }}</pre>
+</section>
+
+{% if referencing_runs %}
+<section class="section">
+  <h2>Checks Observing This Snapshot (latest 20)</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Check</th><th>Time (UTC)</th><th>Outcome</th><th>HTTP</th></tr>
+      </thead>
+      <tbody>
+        {% for r in referencing_runs %}
+        <tr>
+          <td class="mono"><a href="{{ url_for('public.check_detail', run_id=r.id) }}">#{{ r.id }}</a></td>
+          <td class="mono small">{{ r.checked_at | utc_sec }}</td>
+          <td><span class="badge badge-{{ r.outcome }}">{{ r.outcome }}</span></td>
+          <td class="mono">{{ r.http_status or '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

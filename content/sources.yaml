@@ -1,0 +1,2143 @@
+# Monitored Authorities Registry: Single Source of Truth
+#
+# Every authority watched by Implied Notice is declared in this file:
+#   - Endpoints and polling intervals (consumed by the collector and `flask seed`)
+#   - Taxonomy (`sector`, `region`, `roles`) powering homepage filters & geopolitical lenses
+#   - Dependency tags (`operator_org`, `infra_cluster`) used to prevent shared-CDN
+#     or shared-operator changes from masquerading as independent L3 corroboration
+#   - Plain-English role, coverage boundaries, and explicit L1 / L2 / L3 triggers
+#
+# Allowed taxonomy values:
+#   sector: private | state | nonprofit
+#   region: western | non-western
+#   roles:  ai-lab | identity | infrastructure | webpki | research | finance
+#
+# To propose a new public cryptographic authority, open a PR adding an entry here.
+
+sources:
+  - slug: google-oidc
+    name: Google Sign-In
+    operator: Google
+    sector: private
+    region: western
+    roles: [ai-lab, identity, infrastructure]
+    feed: sign-ins
+    kind: oidc_jwks
+    operator_org: google
+    infra_cluster: google-edge
+    discovery_url: https://accounts.google.com/.well-known/openid-configuration
+    jwks_hosts: [www.googleapis.com]
+    reference_url: https://developers.google.com/identity/gsi/web/guides/verify-google-id-token
+    min_interval_seconds: 900
+    max_interval_seconds: 3600
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Tracks the public OIDC discovery document and JWKS verification key set.
+      Publication makes a key available to verifiers; it does not by itself prove
+      active signing.
+    what_it_means: >-
+      Publishes the public keys applications worldwide use to verify 'Sign in with
+      Google' ID tokens. Google typically keeps two overlapping RSA-2048 keys active
+      and rotates them on a regular cadence.
+    what_we_watch: >-
+      OIDC discovery document + JWKS public key material (RFC 7638 thumbprints),
+      key sizes, algorithms, and overlap windows.
+    triggers:
+      L1: >-
+        Standard RSA-2048 key addition or retirement with normal co-publication
+        overlap, or an announced migration matching Google's published timetable.
+      L2: >-
+        Unannounced jump in RSA key size (e.g. 2048 → 3072/4096), unexpected signing
+        algorithm switch (e.g. abrupt move off RS256), removal of a key with
+        minimal/no overlap, or repeated unusually short rotations once baseline is
+        established.
+      L3: >-
+        Emergency withdrawal of Google's RSA-2048 signing keys occurring alongside a
+        similar unannounced shift at Microsoft Entra or Apple within a short window.
+
+  - slug: microsoft-entra-oidc
+    name: Microsoft Entra ID
+    operator: Microsoft
+    sector: private
+    region: western
+    roles: [identity, infrastructure]
+    feed: sign-ins
+    kind: oidc_jwks
+    operator_org: microsoft
+    infra_cluster: azure-edge
+    discovery_url: https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration
+    reference_url: https://learn.microsoft.com/en-us/entra/identity-platform/signing-key-rollover
+    min_interval_seconds: 900
+    max_interval_seconds: 3600
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Tracks the common v2.0 OIDC discovery document and published JWKS verification
+      keys. Tenant-specific overrides and private key rollover schedules are outside
+      public observation.
+    what_it_means: >-
+      Publishes the verification keys behind Microsoft 365, Azure, and enterprise
+      Entra ID single sign-on. A large fraction of corporate and regulated-sector
+      logins depend on this key set.
+    what_we_watch: >-
+      Common v2.0 OIDC discovery metadata + JWKS key set, thumbprints, RSA bit
+      lengths, overlap windows, and abrupt removals.
+    triggers:
+      L1: >-
+        Routine key rollover within Microsoft's published multi-key pool, with
+        existing keys retained during the transition window.
+      L2: >-
+        Unannounced introduction of larger RSA keys or a new signing algorithm,
+        abrupt pruning of multiple active keys without overlap, or rapid back-to-back
+        rotations outside normal cadence.
+      L3: >-
+        Unannounced mass key withdrawal or algorithm emergency at Entra ID
+        corroborated by a parallel defensive move at Google or Apple.
+
+  - slug: apple-oidc
+    name: Sign in with Apple
+    operator: Apple
+    sector: private
+    region: western
+    roles: [identity, infrastructure]
+    feed: sign-ins
+    kind: oidc_jwks
+    operator_org: apple
+    infra_cluster: apple-edge
+    discovery_url: https://appleid.apple.com/.well-known/openid-configuration
+    reference_url: https://developer.apple.com/documentation/sign_in_with_apple/fetch_apple_s_public_key_for_verifying_token_signature
+    min_interval_seconds: 900
+    max_interval_seconds: 3600
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Tracks Apple's public OIDC discovery document and JWKS verification key set.
+      Apple does not publish a fixed rotation cadence; baseline timing is learned
+      from observed history.
+    what_it_means: >-
+      Publishes the public keys apps and websites use to verify 'Sign in with Apple'
+      tokens. Apple runs its own stack and publishes no fixed rollover timetable,
+      so a change here is independent of Google and Microsoft.
+    what_we_watch: >-
+      Apple OIDC discovery metadata + JWKS keys by RFC 7638 thumbprint, key size,
+      algorithm, and key overlap.
+    triggers:
+      L1: >-
+        Ordinary key addition or retirement where remaining RSA-2048 keys stay
+        published for verification.
+      L2: >-
+        Unannounced move to larger RSA keys or a different signing algorithm, abrupt
+        removal of active keys leaving little or no overlap, or sudden burst of
+        rotations.
+      L3: >-
+        Disruptive withdrawal of trust in RSA-2048 signing keys coinciding with a
+        similar move at Google or Microsoft Entra.
+
+  - slug: govuk-one-login
+    name: GOV.UK One Login
+    operator: UK Government Digital Service
+    sector: state
+    region: western
+    roles: [identity]
+    feed: sign-ins
+    kind: oidc_jwks
+    operator_org: uk-gds
+    infra_cluster: aws-eu-west-2
+    discovery_url: https://oidc.account.gov.uk/.well-known/openid-configuration
+    reference_url: https://docs.sign-in.service.gov.uk/
+    min_interval_seconds: 900
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Tracks GOV.UK One Login's public OIDC discovery document and JWKS verification
+      keys (currently ECDSA P-256 / ES256 and RSA-4096 / RS256) used across UK
+      public-sector identity checks.
+    what_it_means: >-
+      Publishes the OIDC discovery metadata and verification keys for GOV.UK One
+      Login, the UK government's central public-sector sign-in platform under NCSC
+      guidance. Already runs ECDSA P-256 and RSA-4096 rather than RSA-2048.
+    what_we_watch: >-
+      ECDSA curve strength (P-256 vs P-384/P-521), RSA-4096 retention, OIDC
+      discovery signing algorithm lists, and rollover overlap windows.
+    triggers:
+      L1: >-
+        Routine EC P-256 or RSA-4096 key rollover with normal co-publication
+        overlap, or an announced NCSC/GDS migration step.
+      L2: >-
+        Unannounced ECDSA curve jump (P-256 → P-384/P-521), sudden withdrawal of
+        ES256 or RSA-4096 from discovery/JWKS, unannounced PQ/hybrid algorithm
+        insertion, or abrupt key removal with overlap shorter than cache TTL.
+      L3: >-
+        Emergency ECDSA or RSA-4096 key withdrawal at GOV.UK One Login corroborated
+        by an independent sovereign or global IdP within 72 hours.
+
+  - slug: uk-open-banking
+    name: UK Open Banking Directory
+    operator: Open Banking Limited
+    sector: nonprofit
+    region: western
+    roles: [finance, identity, infrastructure]
+    feed: sign-ins
+    kind: oidc_jwks
+    operator_org: open-banking-uk
+    infra_cluster: open-banking-uk-dir
+    discovery_url: null
+    jwks_url: https://keystore.openbanking.org.uk/keystore/openbanking.jwks
+    reference_url: https://openbankinguk.github.io/dcr-docs-pub/
+    min_interval_seconds: 1800
+    baseline_days_required: 30
+    # Disabled until the official OpenBankingRootCA PEM is pinned cleanly (the
+    # keystore is signed by Open Banking's private CA rather than public WebPKI).
+    enabled: false
+    coverage_note: >-
+      Tracks the UK Open Banking Directory JWKS verification key set directly
+      (JWKS-only endpoint without an OIDC discovery document; served under the
+      private Open Banking Root CA).
+    what_it_means: >-
+      Publishes the UK Open Banking Directory JWKS verification key set relied upon
+      by UK banks, fintech TPPs, and regulated payment rails for FAPI/OIDC signing.
+    what_we_watch: >-
+      Direct JWKS key set by RFC 7638 thumbprint, RSA/EC key sizes and algorithms
+      (such as PS256/ES256), and retirement overlap windows.
+    triggers:
+      L1: >-
+        Planned directory key addition or retirement with adequate overlap matching
+        Open Banking Limited notices.
+      L2: >-
+        Unannounced algorithm or key-size jump (e.g. RSA-2048 → 3072/4096 or PS256
+        exit), abrupt key withdrawal with short/zero overlap, or cadence acceleration.
+      L3: >-
+        Unannounced trust-withdrawal or emergency key replacement coinciding with a
+        parallel defensive shift at another independent sign-in operator.
+
+  - slug: github-actions-oidc
+    name: GitHub Actions OIDC
+    operator: GitHub
+    sector: private
+    region: western
+    roles: [infrastructure, identity]
+    feed: sign-ins
+    kind: oidc_jwks
+    operator_org: microsoft
+    infra_cluster: github-azure
+    discovery_url: https://token.actions.githubusercontent.com/.well-known/openid-configuration
+    reference_url: https://docs.github.com/en/actions/concepts/security/openid-connect
+    min_interval_seconds: 900
+    max_interval_seconds: 3600
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Tracks the OIDC discovery metadata and JWKS keys used to verify GitHub Actions
+      workload identity tokens across cloud deployments.
+    what_it_means: >-
+      Publishes the OIDC discovery document and JWKS keys used by AWS, GCP, Azure,
+      and package registries to verify short-lived GitHub Actions workload identity
+      tokens.
+    what_we_watch: >-
+      OIDC discovery supported signing algorithms, JWKS key thumbprints, RSA bit
+      lengths, overlap windows, and rotation cadence.
+    triggers:
+      L1: >-
+        Routine key rollover retaining active overlapping keys, or an announced
+        GitHub OIDC signing update.
+      L2: >-
+        Unannounced key-size increase, signing algorithm removal/pivot, zero-overlap
+        eviction, or accelerated rotation burst.
+      L3: >-
+        Disruptive unannounced key withdrawal corroborated by a non-Microsoft
+        identity operator (e.g. Google, Apple, or GOV.UK) within 72 hours.
+
+  - slug: github-ssh
+    name: GitHub SSH
+    operator: GitHub
+    sector: private
+    region: western
+    roles: [infrastructure]
+    feed: secure-connections
+    kind: ssh_kex
+    operator_org: microsoft
+    infra_cluster: github-edge
+    discovery_url: ssh://github.com:22
+    reference_url: https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints
+    min_interval_seconds: 1800
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Unauthenticated TCP banner and RFC 4253 SSH_MSG_KEXINIT probe observing
+      advertised key exchange (including PQ hybrid algorithms), host-key, cipher,
+      and MAC suites.
+    what_it_means: >-
+      Exposes GitHub's live SSH transport negotiation (SSH_MSG_KEXINIT), showing the
+      exact post-quantum hybrid KEX, host-key, cipher, and MAC algorithms offered to
+      developers and CI runners worldwide.
+    what_we_watch: >-
+      RFC 4253 SSH_MSG_KEXINIT algorithm name-lists: key exchange (including ML-KEM
+      and sntrup761), server host keys, symmetric ciphers, and MACs.
+    triggers:
+      L1: >-
+        Routine banner refresh with identical crypto suites, or an announced OpenSSH /
+        PQ hybrid rollout logged in the migrations ledger.
+      L2: >-
+        Unannounced rollback of ML-KEM or sntrup761 hybrid KEX, abrupt drop of RSA or
+        Ed25519 host keys, or sudden AES-128 cipher removal / preference flip.
+      L3: >-
+        Unannounced PQ rollback or cipher/host-key withdrawal at GitHub SSH occurring
+        alongside a parallel move on an independent TLS/transport edge within 72 hours.
+
+  - slug: mozilla-onecrl
+    name: Mozilla OneCRL
+    operator: Mozilla
+    sector: nonprofit
+    region: western
+    roles: [webpki, infrastructure]
+    feed: certificates
+    kind: webpki_json
+    operator_org: mozilla
+    infra_cluster: mozilla-remote-settings
+    discovery_url: https://firefox.settings.services.mozilla.com/v1/buckets/security-state/collections/onecrl/records
+    reference_url: https://wiki.mozilla.org/CA/Intermediate_Certificates#OneCRL
+    min_interval_seconds: 3600
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Tracks the intermediate CA revocation records Mozilla publishes through
+      Remote Settings OneCRL.
+    what_it_means: >-
+      Mozilla's Remote Settings OneCRL list pushes emergency intermediate CA
+      certificate revocations directly to Firefox browsers worldwide.
+    what_we_watch: >-
+      OneCRL record count, enabled revocations, and newly added or removed
+      intermediate CA revocation entries with linked Bugzilla references.
+    triggers:
+      L1: >-
+        Routine administrative metadata cleanup or announced scheduled intermediate
+        retirement with no compromise indicator.
+      L2: >-
+        New intermediate CA revocation added to OneCRL, especially referencing key
+        compromise, cryptographic weakness, or unscheduled distrust.
+      L3: >-
+        Emergency OneCRL CA revocation corroborated by a parallel WebPKI distrust
+        action (such as a Chrome CT log rejection or ACME profile emergency change).
+
+  - slug: chrome-ct-logs
+    name: Chrome CT Log List
+    operator: Google Chrome
+    sector: private
+    region: western
+    roles: [webpki, infrastructure]
+    feed: certificates
+    kind: webpki_json
+    operator_org: google
+    infra_cluster: google-edge
+    discovery_url: https://www.gstatic.com/ct/log_list/v3/log_list.json
+    reference_url: https://googlechrome.github.io/CertificateTransparency/log_lists.html
+    min_interval_seconds: 3600
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Tracks Chrome's v3 Certificate Transparency log list and log lifecycle states
+      (usable, readonly, retired, rejected).
+    what_it_means: >-
+      Chrome's authoritative v3 Certificate Transparency log list determines which
+      CT logs browsers accept for TLS certificate issuance and auditing.
+    what_we_watch: >-
+      Per-log lifecycle state transitions (usable, readonly, retired, rejected)
+      across all CT log operators.
+    triggers:
+      L1: >-
+        Routine temporal log rollover from usable to readonly/retired or scheduled
+        onboarding of new temporal shards.
+      L2: >-
+        Any CT log moved to 'rejected', abrupt removal of a previously usable log, or
+        unscheduled multi-log retirement at one operator.
+      L3: >-
+        Emergency CT log rejection coinciding with an independent WebPKI revocation
+        or issuance-profile withdrawal (e.g. Mozilla OneCRL or Let's Encrypt ACME).
+
+  - slug: letsencrypt-acme
+    name: Let's Encrypt ACME Directory
+    operator: Let's Encrypt (ISRG)
+    sector: nonprofit
+    region: western
+    roles: [webpki, infrastructure]
+    feed: certificates
+    kind: webpki_json
+    operator_org: isrg
+    infra_cluster: isrg-acme
+    discovery_url: https://acme-v02.api.letsencrypt.org/directory
+    reference_url: https://letsencrypt.org/docs/profiles/
+    min_interval_seconds: 3600
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Tracks Let's Encrypt's ACME v2 directory metadata including supported issuance
+      profiles (meta.profiles) and CAA identities.
+    what_it_means: >-
+      Let's Encrypt's ACME v2 directory advertises live certificate issuance
+      endpoints and supported certificate profiles (meta.profiles). Let's Encrypt
+      is the largest automated WebPKI CA.
+    what_we_watch: >-
+      Standard ACME directory endpoints, meta.profiles additions/removals, CAA
+      identities, and terms-of-service pointers.
+    triggers:
+      L1: >-
+        Announced certificate profile rollout (e.g. tlsserver / shortlived) matching
+        ISRG's published roadmap.
+      L2: >-
+        Unannounced removal of an ACME certificate profile, unexpected
+        profile/endpoint withdrawal, or unannounced CAA identity change.
+      L3: >-
+        Emergency ACME profile or issuance withdrawal corroborated by an independent
+        WebPKI trust-store change (Mozilla OneCRL or Chrome CT logs).
+
+  # ---------------------------------------------------------------------------
+  # Frontier AI Labs: Identity (OIDC/JWKS) & Edge Transport (TLS 1.3)
+  # ---------------------------------------------------------------------------
+
+  - slug: openai-oidc
+    name: OpenAI Auth (OIDC)
+    operator: OpenAI
+    sector: private
+    region: western
+    roles: [ai-lab, identity]
+    feed: sign-ins
+    kind: oidc_jwks
+    operator_org: openai
+    infra_cluster: openai-auth0
+    discovery_url: https://auth.openai.com/.well-known/openid-configuration
+    reference_url: https://platform.openai.com/docs/overview
+    min_interval_seconds: 1800
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Tracks OpenAI's public OIDC discovery document and JWKS signing keys behind
+      ChatGPT and OpenAI Platform authentication.
+    what_it_means: >-
+      Publishes the OIDC verification keys used to sign OpenAI identity tokens. As a
+      frontier AI lab with massive developer and consumer reach, an unannounced jump
+      off RSA-2048 or abrupt key eviction here is a high-signal indicator.
+    what_we_watch: >-
+      OIDC discovery signing algorithms, RSA bit lengths (2048 vs 3072/4096), ECDSA
+      introduction, RFC 7638 key thumbprints, and rollover overlap windows.
+    triggers:
+      L1: >-
+        Routine RSA-2048 signing key rollover with co-publication overlap exceeding
+        advertised cache TTL, or an announced Auth0/OpenAI identity upgrade.
+      L2: >-
+        Unannounced jump from RSA-2048 to RSA-3072/4096 or ECDSA P-384/EdDSA,
+        withdrawal of RS256 from discovery metadata, or zero-overlap key eviction.
+      L3: >-
+        Emergency RSA-2048 withdrawal or zero-overlap key flush at OpenAI coinciding
+        with a parallel unannounced IdP shift at Google, Apple, or xAI within 72h.
+
+  - slug: xai-oidc
+    name: xAI Auth (OIDC)
+    operator: xAI
+    sector: private
+    region: western
+    roles: [ai-lab, identity]
+    feed: sign-ins
+    kind: oidc_jwks
+    operator_org: xai
+    infra_cluster: xai-edge
+    discovery_url: https://auth.x.ai/.well-known/openid-configuration
+    reference_url: https://docs.x.ai/
+    min_interval_seconds: 1800
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Tracks xAI's public OIDC discovery metadata and JWKS verification key set on
+      xAI's independent authentication stack.
+    what_it_means: >-
+      Publishes the public signing keys verifying xAI and Grok authentication tokens
+      on a stack that shares nothing with Google, Microsoft, or OpenAI.
+    what_we_watch: >-
+      OIDC discovery supported signing algorithms, JWKS key families (RSA/EC/OKP),
+      key sizes/curves, and retirement overlap windows.
+    triggers:
+      L1: >-
+        Ordinary signing key rotation retaining previously published verification
+        keys across the overlap window.
+      L2: >-
+        Unannounced key-size increase (RSA-2048 → 3072/4096 or P-256 → P-384),
+        abrupt key-family exit, jwks_uri redirection, or zero-overlap removal.
+      L3: >-
+        Unannounced trust-withdrawal or emergency key replacement at xAI corroborated
+        by an independent frontier AI lab or major cloud IdP within 72 hours.
+
+  - slug: alibaba-qwen-oidc
+    name: Alibaba Cloud / Qwen OIDC
+    operator: Alibaba Cloud
+    sector: private
+    region: non-western
+    roles: [ai-lab, identity, infrastructure]
+    feed: sign-ins
+    kind: oidc_jwks
+    operator_org: alibaba
+    infra_cluster: alibaba-cloud-edge
+    discovery_url: https://oauth.aliyun.com/.well-known/openid-configuration
+    reference_url: https://www.alibabacloud.com/help/en/ram/user-guide/overview-of-oidc-based-sso
+    min_interval_seconds: 1800
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Tracks Alibaba Cloud / Qwen's native non-western OIDC discovery document and
+      JWKS verification keys (independent of US hyperscaler IdP stacks).
+    what_it_means: >-
+      Publishes the OIDC verification keys for Alibaba Cloud and Qwen accounts on a
+      Chinese cloud stack that shares no infrastructure with the Western cloud
+      and AI operators on this list.
+    what_we_watch: >-
+      OIDC discovery signing algorithms, RSA/EC/ShangMi-adjacent key changes, JWKS
+      key sizes, and overlap windows.
+    triggers:
+      L1: >-
+        Routine RSA/EC signing key rollover preserving prior verification keys across
+        the cache window, or a scheduled Alibaba Cloud RAM/OIDC notice.
+      L2: >-
+        Unannounced jump in RSA modulus size (2048 → 3072/4096), sudden ECDSA/SM2 or
+        PQ algorithm insertion, discovery algorithm contraction, or zero-overlap wipe.
+      L3: >-
+        Emergency unannounced key withdrawal at Alibaba Cloud occurring alongside a
+        parallel defensive IdP move at a Western hyperscaler or Singpass within 72h.
+
+  - slug: anthropic-tls
+    name: Anthropic API (TLS 1.3)
+    operator: Anthropic
+    sector: private
+    region: western
+    roles: [ai-lab, infrastructure]
+    feed: secure-connections
+    kind: tls_probe
+    operator_org: anthropic
+    infra_cluster: cloudflare-edge
+    discovery_url: tls://api.anthropic.com:443
+    reference_url: https://docs.anthropic.com/
+    min_interval_seconds: 1800
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Verified TLS 1.3 handshake and leaf X.509 certificate probe against
+      api.anthropic.com. Shares infra_cluster 'cloudflare-edge' so Cloudflare-wide
+      rollouts are deduplicated from independent L3 corroboration.
+    what_it_means: >-
+      Measures the live TLS 1.3 key-exchange group (X25519MLKEM768 vs classical
+      X25519), negotiated symmetric cipher, and leaf SPKI key family/issuer serving
+      Anthropic's Claude API traffic.
+    what_we_watch: >-
+      TLS 1.3 KEX group (ML-KEM hybrid presence), negotiated cipher suite (AES-128
+      vs AES-256), leaf SPKI key type/bits/curve, signature hash, and issuing CA.
+    triggers:
+      L1: >-
+        Routine 30–90 day leaf certificate renewal preserving the same key family,
+        key size/curve, issuing CA, cipher suite, and ML-KEM hybrid KEX group.
+      L2: >-
+        Unannounced rollback of X25519MLKEM768 to classical X25519, TLS 1.3 cipher
+        flip from AES-128-GCM to AES-256-GCM, TLS 1.3 downgrade, or leaf SPKI jump
+        (e.g. ECDSA P-256 → P-384 or emergency CA switch).
+      L3: >-
+        Unannounced ML-KEM rollback or AES-256 cipher pivot on Cloudflare edge
+        corroborated by a non-Cloudflare edge (Google, Meta Fizz, or Alibaba) in 72h.
+
+  - slug: openai-tls
+    name: OpenAI API (TLS 1.3)
+    operator: OpenAI
+    sector: private
+    region: western
+    roles: [ai-lab, infrastructure]
+    feed: secure-connections
+    kind: tls_probe
+    operator_org: openai
+    infra_cluster: cloudflare-edge
+    discovery_url: tls://api.openai.com:443
+    reference_url: https://platform.openai.com/docs/overview
+    min_interval_seconds: 1800
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Verified TLS 1.3 handshake and leaf certificate probe against api.openai.com.
+      Tagged infra_cluster 'cloudflare-edge' to prevent shared-CDN changes from
+      masquerading as independent corroboration with Anthropic or Cloudflare.
+    what_it_means: >-
+      Tracks the live TLS 1.3 post-quantum hybrid KEX, negotiated cipher suite, and
+      leaf certificate cryptography protecting OpenAI API traffic worldwide.
+    what_we_watch: >-
+      Negotiated TLS 1.3 KEX group (ML-KEM vs classical), AES-128 vs AES-256 cipher
+      selection, leaf SPKI key family/size/curve, and certificate issuer transitions.
+    triggers:
+      L1: >-
+        Routine automated leaf certificate renewal with identical SPKI key type,
+        curve/bit length, issuer, cipher suite, and negotiated KEX group.
+      L2: >-
+        Unannounced ML-KEM hybrid rollback to classical ECDHE, sudden AES-128 →
+        AES-256 cipher switch, leaf key-size/curve jump (P-256 → P-384 or RSA → EC),
+        or unexpected issuing CA swap.
+      L3: >-
+        Unannounced PQ rollback or defensive cipher/key-size hardening corroborated
+        by an independent non-Cloudflare edge (Google, Meta, or Alibaba) within 72h.
+
+  - slug: google-tls
+    name: Google Front End (TLS 1.3)
+    operator: Google
+    sector: private
+    region: western
+    roles: [ai-lab, infrastructure, webpki]
+    feed: secure-connections
+    kind: tls_probe
+    operator_org: google
+    infra_cluster: google-edge
+    discovery_url: tls://www.google.com:443
+    reference_url: https://security.googleblog.com/
+    min_interval_seconds: 1800
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Verified TLS 1.3 handshake and leaf certificate probe against Google's
+      BoringSSL edge (GFE), which does not sit behind Cloudflare and presents
+      Google Trust Services leaf certificates.
+    what_it_means: >-
+      Observes Google's BoringSSL edge posture directly: post-quantum ML-KEM hybrid
+      key exchange, TLS 1.3 cipher preference, and Google Trust Services leaf key
+      parameters on an independent global stack.
+    what_we_watch: >-
+      BoringSSL negotiated KEX group (X25519MLKEM768), TLS 1.3 cipher suite, GTS
+      leaf ECDSA curve / RSA modulus size, and issuer chain changes.
+    triggers:
+      L1: >-
+        Routine GTS leaf certificate rotation keeping identical ECDSA curve/RSA key
+        size, issuer family, cipher suite, and X25519MLKEM768 KEX group.
+      L2: >-
+        Unannounced ML-KEM hybrid withdrawal on Google Front End, AES-128 → AES-256
+        cipher preference flip, leaf ECDSA P-256 → P-384 jump, or unexpected issuer
+        shift away from Google Trust Services.
+      L3: >-
+        Unannounced PQ KEX rollback or cipher/SPKI emergency shift at Google Front
+        End corroborated by Cloudflare, Meta Fizz, or Alibaba Cloud within 72 hours.
+
+  - slug: meta-tls
+    name: Meta Edge / Fizz (TLS 1.3)
+    operator: Meta
+    sector: private
+    region: western
+    roles: [ai-lab, infrastructure]
+    feed: secure-connections
+    kind: tls_probe
+    operator_org: meta
+    infra_cluster: meta-fizz-edge
+    discovery_url: tls://www.facebook.com:443
+    reference_url: https://engineering.fb.com/category/security/
+    min_interval_seconds: 1800
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Verified TLS 1.3 probe against Meta's independent Fizz TLS stack (not
+      BoringSSL or Cloudflare), a third Western TLS implementation to compare
+      against the other two.
+    what_it_means: >-
+      Tracks Meta's own Fizz TLS 1.3 implementation, which can show ML-KEM
+      rollbacks, cipher-suite shifts, or leaf key upgrades independently of
+      Google and Cloudflare.
+    what_we_watch: >-
+      Fizz negotiated TLS 1.3 KEX group (X25519MLKEM768 vs X25519), cipher suite
+      selection, leaf certificate SPKI key family/curve/bits, and issuing CA.
+    triggers:
+      L1: >-
+        Routine leaf certificate renewal retaining the same ECDSA/RSA key strength,
+        issuer, cipher suite, and negotiated TLS 1.3 KEX group.
+      L2: >-
+        Unannounced ML-KEM rollback on Meta Fizz, AES-128-GCM → AES-256-GCM cipher
+        flip, leaf key-family or curve jump (P-256 → P-384), or sudden CA switch.
+      L3: >-
+        Unannounced PQ KEX withdrawal or AES-256 hardening at Meta Fizz corroborated
+        by Google Front End, Cloudflare, or Alibaba Cloud within 72 hours.
+
+  - slug: alibaba-qwen-tls
+    name: Alibaba DashScope / Qwen (TLS 1.3)
+    operator: Alibaba Cloud
+    sector: private
+    region: non-western
+    roles: [ai-lab, infrastructure]
+    feed: secure-connections
+    kind: tls_probe
+    operator_org: alibaba
+    infra_cluster: alibaba-cloud-edge
+    discovery_url: tls://dashscope.aliyuncs.com:443
+    reference_url: https://www.alibabacloud.com/help/en/model-studio/
+    min_interval_seconds: 1800
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Verified TLS 1.3 probe against Alibaba Cloud's native DashScope/Qwen API
+      gateway (AS37963/AS45102, not behind Cloudflare).
+    what_it_means: >-
+      Measures the live TLS 1.3 transport and leaf certificate cryptography on
+      Alibaba's Qwen inference edge: PQ adoption, cipher shifts, and changes of
+      certificate issuer outside Western CDNs.
+    what_we_watch: >-
+      TLS 1.3 protocol negotiation, KEX group (classical ECDHE vs ML-KEM rollout),
+      AES-128 vs AES-256 cipher selection, leaf SPKI key type/bits, and issuing CA.
+    triggers:
+      L1: >-
+        Routine leaf certificate renewal with unchanged RSA/EC key size, issuing CA,
+        cipher suite, and TLS 1.3 KEX group.
+      L2: >-
+        Unannounced ML-KEM deployment or rollback, AES-128 → AES-256 cipher pivot,
+        TLS 1.3 → 1.2 downgrade, leaf RSA-2048 → 3072/4096 or ECDSA jump, or sudden
+        CA issuer replacement.
+      L3: >-
+        Unannounced defensive TLS hardening or PQ rollback at Alibaba DashScope
+        occurring alongside a parallel shift at Google, Meta, or Cloudflare in 72h.
+
+  # ---------------------------------------------------------------------------
+  # Cloudflare Edge & Global WebPKI Certificate Authorities / CT Logs / CCADB
+  # ---------------------------------------------------------------------------
+
+  - slug: cloudflare-tls
+    name: Cloudflare Edge (TLS 1.3)
+    operator: Cloudflare
+    sector: private
+    region: western
+    roles: [infrastructure, webpki]
+    feed: secure-connections
+    kind: tls_probe
+    operator_org: cloudflare
+    infra_cluster: cloudflare-edge
+    discovery_url: tls://www.cloudflare.com:443
+    reference_url: https://blog.cloudflare.com/post-quantum-for-all/
+    min_interval_seconds: 1800
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Verified TLS 1.3 probe against Cloudflare's flagship www.cloudflare.com edge.
+      It is the baseline for infra_cluster 'cloudflare-edge'.
+    what_it_means: >-
+      Cloudflare terminates TLS for roughly a fifth of the web and pioneered
+      X25519MLKEM768 at internet scale. A rollback or cipher flip on 1.1.1.1 signals
+      an immediate global edge cryptography change.
+    what_we_watch: >-
+      TLS 1.3 X25519MLKEM768 KEX group continuity, negotiated cipher suite, leaf
+      SPKI key family/curve/bits, and DigiCert/GTS/CF issuing CA changes.
+    triggers:
+      L1: >-
+        Routine leaf certificate renewal preserving the same ECDSA/RSA parameters,
+        issuer, cipher suite, and X25519MLKEM768 KEX negotiation.
+      L2: >-
+        Unannounced rollback of X25519MLKEM768 to classical X25519, AES-128 →
+        AES-256 cipher flip, TLS downgrade, or leaf SPKI key-family/curve jump.
+      L3: >-
+        Unannounced PQ rollback or cipher emergency on Cloudflare Edge corroborated
+        by an independent edge (Google Front End, Meta Fizz, Fastly, AWS, or Alibaba)
+        within 72h.
+
+  - slug: fastly-tls
+    name: Fastly Edge (TLS 1.3)
+    operator: Fastly
+    sector: private
+    region: western
+    roles: [infrastructure, webpki]
+    feed: secure-connections
+    kind: tls_probe
+    operator_org: fastly
+    infra_cluster: fastly-edge
+    discovery_url: tls://www.fastly.com:443
+    reference_url: https://www.fastly.com/blog
+    min_interval_seconds: 1800
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Verified TLS 1.3 handshake and leaf certificate probe against Fastly's
+      independent global CDN edge (non-Cloudflare, non-Google stack).
+    what_it_means: >-
+      Fastly terminates TLS for major media, government, financial, and open-source
+      registries on its own edge stack, which shares no CDN with Cloudflare or
+      Google.
+    what_we_watch: >-
+      Negotiated TLS 1.3 KEX group (PQ hybrid vs classical), cipher suite, leaf SPKI
+      key family/curve/bits, and issuing CA transitions.
+    triggers:
+      L1: >-
+        Routine leaf certificate renewal preserving the same key type, curve/size,
+        issuer, cipher suite, and KEX group.
+      L2: >-
+        Unannounced ML-KEM rollback or early deployment shift, AES-128 → AES-256
+        cipher flip, leaf key-size/curve jump, or unexpected issuing CA swap.
+      L3: >-
+        Unannounced PQ rollback or defensive TLS shift on Fastly Edge corroborated
+        by an independent edge (Cloudflare, Google, Meta, AWS, or Alibaba) within 72h.
+
+  - slug: aws-tls
+    name: Amazon Web Services (TLS 1.3)
+    operator: Amazon Web Services
+    sector: private
+    region: western
+    roles: [infrastructure, webpki]
+    feed: secure-connections
+    kind: tls_probe
+    operator_org: amazon
+    infra_cluster: aws-edge
+    discovery_url: tls://aws.amazon.com:443
+    reference_url: https://aws.amazon.com/security/post-quantum-cryptography/
+    min_interval_seconds: 1800
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Verified TLS 1.3 handshake and leaf certificate probe against AWS's s2n-tls /
+      CloudFront edge, backed by Amazon Trust Services.
+    what_it_means: >-
+      AWS runs its own s2n-tls implementation and Amazon Trust Services CA across
+      enterprise and government cloud workloads, on a stack it shares with no
+      other operator here.
+    what_we_watch: >-
+      s2n-tls negotiated KEX group (X25519MLKEM768 vs X25519), TLS 1.3 cipher suite,
+      leaf SPKI key family/size/curve, and Amazon Trust Services issuer chain.
+    triggers:
+      L1: >-
+        Routine automated ACM leaf renewal preserving key family, size/curve, issuer,
+        cipher suite, and KEX group.
+      L2: >-
+        Unannounced ML-KEM rollback, sudden AES-128 → AES-256 cipher switch, leaf
+        SPKI key-size/curve jump, or unexpected issuing CA swap.
+      L3: >-
+        Unannounced PQ rollback or defensive TLS shift on AWS corroborated by an
+        independent edge (Cloudflare, Google, Meta, Fastly, or Alibaba) within 72h.
+
+  - slug: impliednotice-tls
+    name: Implied Notice (Self-Check Control)
+    operator: Implied Notice
+    sector: private
+    region: western
+    roles: [infrastructure]
+    feed: secure-connections
+    kind: tls_probe
+    operator_org: impliednotice
+    infra_cluster: impliednotice-edge
+    is_control: true
+    discovery_url: tls://impliednotice.com:443
+    reference_url: https://impliednotice.com/methodology
+    min_interval_seconds: 1800
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Transparent self-check control probing impliednotice.com's own HAProxy /
+      Let's Encrypt EC-384 edge. Explicitly excluded from cross-operator level 2
+      (Major shift) corroboration so our own server changes can never trigger a
+      global alert.
+    what_it_means: >-
+      Monitors Implied Notice's own public TLS 1.3 edge and Let's Encrypt ECDSA
+      P-384 certificate in the open as a baseline control and live collector
+      self-audit.
+    what_we_watch: >-
+      TLS 1.3 KEX negotiation, negotiated cipher suite, Let's Encrypt leaf ECDSA
+      P-384 SPKI continuity, and routine ACME renewal stability.
+    triggers:
+      L1: >-
+        Routine Let's Encrypt EC-384 renewal or planned local HAProxy/OpenSSL update
+        on impliednotice.com.
+      L2: >-
+        Unplanned cipher, KEX group, leaf key-family, or issuing CA shift on
+        impliednotice.com (local self-audit only).
+      L3: >-
+        Excluded from cross-operator level 2 (Major shift) corroboration (marked as
+        self-check control).
+
+  - slug: apple-ct-logs
+    name: Apple CT Log List
+    operator: Apple
+    sector: private
+    region: western
+    roles: [webpki, infrastructure]
+    feed: certificates
+    kind: webpki_json
+    operator_org: apple
+    infra_cluster: apple-edge
+    discovery_url: https://valid.apple.com/ct/log_list/current_log_list.json
+    reference_url: https://support.apple.com/en-us/103214
+    min_interval_seconds: 3600
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Tracks Apple's authoritative Certificate Transparency log list governing SCT
+      acceptance across Safari, iOS, and macOS trust evaluation.
+    what_it_means: >-
+      Apple maintains an independent CT log policy and root program separate from
+      Google Chrome. Divergences or simultaneous log rejections across Apple and
+      Chrome CT lists point to a log both programs have stopped trusting.
+    what_we_watch: >-
+      Per-log lifecycle state transitions (usable, readonly, retired, rejected)
+      across classic and tiled CT logs in Apple's log list.
+    triggers:
+      L1: >-
+        Scheduled temporal shard transition from usable to readonly/retired or
+        planned onboarding of new compliant CT log shards.
+      L2: >-
+        Any CT log moved to 'rejected', abrupt removal of a previously usable log,
+        or unscheduled multi-log exit from usable state for a single operator.
+      L3: >-
+        Emergency CT log rejection in Apple's list corroborated by Chrome CT Log
+        List, Mozilla OneCRL, or CCADB revocation activity within 72 hours.
+
+  - slug: gts-acme
+    name: Google Trust Services ACME
+    operator: Google Trust Services
+    sector: private
+    region: western
+    roles: [webpki, infrastructure]
+    feed: certificates
+    kind: webpki_json
+    operator_org: google
+    infra_cluster: google-pki
+    discovery_url: https://dv.acme-v02.api.pki.goog/directory
+    reference_url: https://pki.goog/
+    min_interval_seconds: 3600
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Tracks Google Trust Services' public DV ACME v2 directory endpoints, CAA
+      identities, and certificate issuance profile advertisements.
+    what_it_means: >-
+      Google Trust Services is one of the largest automated WebPKI CAs globally,
+      issuing certificates for Cloudflare, GCP, and enterprise domains. Directory
+      profile or CAA changes reveal issuance-policy shifts immediately.
+    what_we_watch: >-
+      ACME directory endpoints, meta.profiles additions/removals, CAA identities
+      (pki.goog), and terms-of-service / EAB policy metadata.
+    triggers:
+      L1: >-
+        Announced GTS ACME profile rollout or scheduled endpoint metadata update
+        matching published pki.goog documentation.
+      L2: >-
+        Unannounced removal of an ACME issuance profile, abrupt endpoint withdrawal,
+        or unexpected CAA identity change in the GTS directory.
+      L3: >-
+        Emergency GTS ACME issuance withdrawal corroborated by an independent WebPKI
+        operator (Let's Encrypt, Apple CT, Chrome CT, or Mozilla OneCRL) within 72h.
+
+  - slug: ccadb-ca-records
+    name: CCADB Included Root Certificates
+    operator: CCADB (Mozilla / Root Programs)
+    sector: nonprofit
+    region: western
+    roles: [webpki, infrastructure]
+    feed: certificates
+    kind: webpki_csv
+    operator_org: ccadb
+    infra_cluster: salesforce-ccadb
+    discovery_url: https://ccadb.my.salesforce-sites.com/ccadb/RootCACertificatesIncludedByRSReportCSV
+    reference_url: https://www.ccadb.org/resources
+    min_interval_seconds: 86400
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Fetches the public CCADB report of root certificates included by at least one
+      root store (Apple, Google Chrome, Microsoft, Mozilla) once daily and archives the
+      CSV as received. The summary counts included roots per CA owner and reads each
+      root's expiry date and public-key algorithm family from the certificate embedded
+      in the report. The report does not list intermediate certificates or revocation
+      status, so the summary records both as unavailable.
+    what_it_means: >-
+      The Common CA Database is the authoritative cross-browser ledger used by
+      Apple, Google, Microsoft, and Mozilla root programs. This report covers
+      included root certificates and can reveal changes in browser trust and
+      root key algorithms.
+    what_we_watch: >-
+      Included root counts in total and for nine tracked CA owners (Amazon, CFCA,
+      DigiCert, GDCA, GlobalSign, Google Trust Services, Let's Encrypt, Sectigo,
+      vTrus), and the public-key algorithm families of included roots (RSA, ECDSA,
+      and any family that appears later).
+    triggers:
+      L1: >-
+        Routine scheduled root program onboarding or documented retirement of an
+        end-of-life root matching public CCADB / Bugzilla notices.
+      L2: >-
+        Loss of included roots for a tracked CA owner or introduction or withdrawal
+        of a root public-key algorithm family.
+      L3: >-
+        Major trust withdrawal from a CA corroborated by separate trust-store or
+        revocation evidence.
+
+  # ---------------------------------------------------------------------------
+  # Sovereign & Scientific Research OIDC Authorities
+  # ---------------------------------------------------------------------------
+
+  - slug: us-login-gov
+    name: US Login.gov (GSA)
+    operator: US GSA (Login.gov)
+    sector: state
+    region: western
+    roles: [identity]
+    feed: sign-ins
+    kind: oidc_jwks
+    operator_org: us-gsa
+    infra_cluster: aws-us-gov
+    discovery_url: https://secure.login.gov/.well-known/openid-configuration
+    reference_url: https://developers.login.gov/oidc/
+    min_interval_seconds: 1800
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Tracks the US federal Login.gov public OIDC discovery document and JWKS
+      verification key set operated by GSA under NIST SP 800-63 / CNSA 2.0 guidance.
+    what_it_means: >-
+      Login.gov is the shared sign-in authority for US federal agencies (VA, DHS,
+      OPM, SBA, USAJOBS). Key-size jumps or algorithm transitions here are a direct
+      operational bellwether for US federal cryptographic guidance.
+    what_we_watch: >-
+      OIDC discovery signing algorithms, JWKS RSA modulus size (2048 vs 3072/4096)
+      or ECDSA P-384 adoption, key overlap windows, and rotation cadence.
+    triggers:
+      L1: >-
+        Routine RSA signing key rotation maintaining full co-publication overlap, or
+        a published GSA Login.gov migration notice.
+      L2: >-
+        Unannounced jump off RSA-2048 to RSA-3072/4096 or ECDSA P-384 (CNSA 2.0
+        move), discovery algorithm contraction, or zero-overlap key withdrawal.
+      L3: >-
+        Emergency unannounced key withdrawal at Login.gov corroborated by an
+        independent sovereign IdP (GOV.UK One Login, FranceConnect+, or Singpass).
+
+  - slug: doe-nersc-oidc
+    name: US DOE NERSC (LBNL)
+    operator: US DOE NERSC (LBNL)
+    sector: state
+    region: western
+    roles: [research, infrastructure, identity]
+    feed: sign-ins
+    kind: oidc_jwks
+    operator_org: us-doe-nersc
+    infra_cluster: nersc-lbnl
+    discovery_url: https://oidc.nersc.gov/c2id/.well-known/openid-configuration
+    reference_url: https://docs.nersc.gov/
+    min_interval_seconds: 1800
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Tracks the OIDC discovery metadata and JWKS verification keys for NERSC
+      (Lawrence Berkeley National Laboratory / Perlmutter supercomputer), a core US
+      Department of Energy scientific computing and quantum-research hub.
+    what_it_means: >-
+      NERSC authenticates thousands of US national laboratory physicists, quantum
+      computing researchers, and HPC workloads. Early defensive hardening here
+      reflects national-lab security posture directly.
+    what_we_watch: >-
+      Connect2id OIDC discovery algorithm lists, JWKS key sizes (RSA/EC), curve
+      upgrades, and rollover overlap windows.
+    triggers:
+      L1: >-
+        Routine key rollover retaining active overlapping keys, or an announced
+        NERSC Connect2id maintenance update.
+      L2: >-
+        Unannounced RSA bit-length jump (2048 → 3072/4096), ECDSA curve jump
+        (P-256 → P-384/P-521), abrupt signing-algorithm drop, or zero-overlap flush.
+      L3: >-
+        Unannounced emergency key replacement at NERSC corroborated by CERN,
+        CILogon, or US Login.gov within 72 hours.
+
+  - slug: cilogon-oidc
+    name: CILogon (DOE / NSF Science)
+    operator: CILogon (NCSA / DOE-NSF)
+    sector: nonprofit
+    region: western
+    roles: [research, identity]
+    feed: sign-ins
+    kind: oidc_jwks
+    operator_org: cilogon
+    infra_cluster: ncsa-cilogon
+    discovery_url: https://cilogon.org/.well-known/openid-configuration
+    reference_url: https://www.cilogon.org/oidc
+    min_interval_seconds: 1800
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Tracks CILogon's public OIDC discovery document and JWKS signing keys serving
+      US DOE/NSF research federations (Fermilab, ORNL, LIGO, ESnet, ACCESS).
+    what_it_means: >-
+      CILogon bridges academic and national-laboratory identity across US physics,
+      astronomy, and supercomputing infrastructure on an independent NCSA stack.
+    what_we_watch: >-
+      OIDC discovery signing algorithms, RSA/EC key strengths, JWKS thumbprint
+      lifetimes, and overlap windows.
+    triggers:
+      L1: >-
+        Planned CILogon signing key rotation with normal overlap matching published
+        cilogon.org operational announcements.
+      L2: >-
+        Unannounced RSA key-size jump or ECDSA P-384/EdDSA pivot, discovery
+        algorithm withdrawal, jwks_uri change, or zero-overlap key eviction.
+      L3: >-
+        Emergency key withdrawal at CILogon occurring alongside an independent
+        research/sovereign IdP shift (CERN, NERSC, or Login.gov) within 72 hours.
+
+  - slug: cern-oidc
+    name: CERN SSO (OIDC)
+    operator: CERN
+    sector: state
+    region: western
+    roles: [research, identity]
+    feed: sign-ins
+    kind: oidc_jwks
+    operator_org: cern
+    infra_cluster: cern-geneva
+    discovery_url: https://auth.cern.ch/auth/realms/cern/.well-known/openid-configuration
+    reference_url: https://auth.docs.cern.ch/
+    min_interval_seconds: 1800
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Tracks CERN's public Keycloak OIDC realm discovery document and JWKS keys
+      serving international high-energy physics and European scientific federations.
+    what_it_means: >-
+      CERN operates an independent, on-premises European scientific identity stack
+      in Geneva, trusted across physics collaborations and outside US
+      jurisdiction.
+    what_we_watch: >-
+      Keycloak realm discovery algorithms, RSA/ECDSA key sizes and curves, key
+      family exits, and overlap duration on retirement.
+    triggers:
+      L1: >-
+        Routine Keycloak realm signing key rollover with healthy co-publication
+        overlap, or an announced CERN SSO maintenance window.
+      L2: >-
+        Unannounced jump from RSA-2048 to RSA-3072/4096 or ECDSA P-384/Ed25519,
+        abrupt RS256 removal from discovery, or zero-overlap key eviction.
+      L3: >-
+        Emergency unannounced key withdrawal at CERN SSO corroborated by NERSC,
+        CILogon, or FranceConnect+ within 72 hours.
+
+  - slug: nhs-login-oidc
+    name: NHS Login (UK Healthcare)
+    operator: NHS England
+    sector: state
+    region: western
+    roles: [identity, infrastructure]
+    feed: sign-ins
+    kind: oidc_jwks
+    operator_org: uk-nhs
+    infra_cluster: aws-eu-west-2-nhs
+    discovery_url: https://auth.login.nhs.uk/.well-known/openid-configuration
+    reference_url: https://nhsconnect.github.io/nhslogin/
+    min_interval_seconds: 1800
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Tracks NHS Login's public OIDC discovery document and JWKS signing keys for
+      UK national healthcare digital identity (critical national infrastructure).
+    what_it_means: >-
+      NHS Login verifies patient identity across UK healthcare services under NCSC
+      and NHS England security standards. It is run separately from GOV.UK One
+      Login.
+    what_we_watch: >-
+      OIDC discovery signing algorithms (RS512/RS256/ES256), JWKS RSA bit lengths
+      and EC curves, overlap windows, and rotation cadence.
+    triggers:
+      L1: >-
+        Routine NHS Login JWKS rollover preserving prior active keys across the
+        overlap period, or a published NHS Digital/England migration notice.
+      L2: >-
+        Unannounced RSA key-size increase (2048 → 3072/4096), ECDSA curve jump,
+        signing-algorithm withdrawal, or zero-overlap key removal.
+      L3: >-
+        Emergency key withdrawal at NHS Login corroborated by an independent
+        sovereign IdP (GOV.UK One Login, FranceConnect+, or US Login.gov) in 72h.
+
+  - slug: franceconnect-plus-oidc
+    name: FranceConnect+ (ANSSI / DINUM)
+    operator: DINUM (FranceConnect+)
+    sector: state
+    region: western
+    roles: [identity]
+    feed: sign-ins
+    kind: oidc_jwks
+    operator_org: fr-dinum
+    infra_cluster: fr-dinum-gov
+    discovery_url: https://auth.franceconnect.gouv.fr/api/v2/.well-known/openid-configuration
+    reference_url: https://docs.partenaires.franceconnect.gouv.fr/
+    min_interval_seconds: 1800
+    baseline_days_required: 30
+    enabled: false
+    coverage_note: >-
+      Disabled: FranceConnect+ (auth.franceconnect.gouv.fr) currently returns HTTP 403
+      to unauthenticated external collectors. Retained in registry for transparency
+      and future re-enablement if a public unauthenticated discovery mirror is published.
+    what_it_means: >-
+      FranceConnect+ enforces high-assurance French government and ANSSI crypto
+      standards (including strict RSA/ECDSA margin requirements). Early shifts here
+      are a direct EU/ANSSI cryptographic readiness indicator.
+    what_we_watch: >-
+      OIDC v2 discovery signing algorithms (RS256/ES256/PS256), JWKS key sizes and
+      ECDSA curves, algorithm contractions, and overlap windows.
+    triggers:
+      L1: >-
+        Routine key rollover retaining active verification keys during overlap, or
+        an announced DINUM / ANSSI FranceConnect+ key schedule update.
+      L2: >-
+        Unannounced ECDSA curve jump (P-256 → P-384/P-521), RSA size jump, abrupt
+        removal of an active signing algorithm family, or zero-overlap eviction.
+      L3: >-
+        Emergency unannounced key withdrawal at FranceConnect+ corroborated by
+        GOV.UK One Login, US Login.gov, or CERN within 72 hours.
+
+  - slug: singpass-oidc
+    name: Singpass (GovTech Singapore)
+    operator: GovTech Singapore (Singpass)
+    sector: state
+    region: non-western
+    roles: [identity, finance]
+    feed: sign-ins
+    kind: oidc_jwks
+    operator_org: sg-govtech
+    infra_cluster: sg-singpass
+    discovery_url: https://id.singpass.gov.sg/.well-known/openid-configuration
+    reference_url: https://docs.developer.singpass.gov.sg/
+    min_interval_seconds: 1800
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Tracks Singapore's national digital identity (Singpass) OIDC discovery
+      document and JWKS verification keys relied upon across government and MAS-
+      regulated financial institutions.
+    what_it_means: >-
+      Singpass anchors national e-government and banking authentication in Asia's
+      main financial centre, and already relies heavily on ECDSA under CSA/MAS
+      guidance.
+    what_we_watch: >-
+      ECDSA signing curves (P-256 vs P-384/P-521), OIDC discovery algorithm sets,
+      key family exits, and rollover co-publication windows.
+    triggers:
+      L1: >-
+        Routine ECDSA signing key rotation with normal overlap matching GovTech
+        Singpass developer notices.
+      L2: >-
+        Unannounced ECDSA curve jump (P-256 → P-384/P-521), abrupt withdrawal of
+        ES256/ES384 from discovery, unannounced PQ algorithm insertion, or
+        zero-overlap key eviction.
+      L3: >-
+        Emergency unannounced key withdrawal at Singpass corroborated by an
+        independent sovereign or global IdP (GOV.UK, Login.gov, Google, or Alibaba).
+
+  # ---------------------------------------------------------------------------
+  # Geopolitical Sovereign DNSSEC Authorities (DNSKEY & DS, validated to the root trust anchors)
+  # ---------------------------------------------------------------------------
+
+  - slug: dnssec-root
+    name: IANA Root Zone DNSSEC (.)
+    operator: IANA / ICANN
+    sector: nonprofit
+    region: western
+    roles: [infrastructure]
+    feed: dnssec
+    kind: dnssec_doh
+    operator_org: iana
+    infra_cluster: dns-root
+    discovery_url: dnssec://.
+    reference_url: https://www.iana.org/dnssec/files
+    min_interval_seconds: 3600
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Queries DNSKEY records for the DNS root zone '.' and validates them against the
+      pinned IANA trust anchors. Ignores
+      routine ZSK rollovers and cache TTL countdowns; alerts on KSK changes,
+      algorithm jumps off RSASHA256 (8), or emergency TTL drops.
+    what_it_means: >-
+      The DNS root zone '.' is the single most iconic RSA-2048 (Algorithm 8 /
+      RSASHA256) trust anchor on the internet. Its KSK rolls only every few years
+      under global ceremony; any unscheduled KSK change or algorithm pivot is
+      historic.
+    what_we_watch: >-
+      Root DNSKEY KSK key tags (e.g. 20326 / 38696), DNSSEC algorithm IDs
+      (RSASHA256 vs ECDSA/EdDSA), and emergency DNSKEY TTL drops.
+    triggers:
+      L1: >-
+        Routine quarterly ZSK rollover (filtered out) or an announced ICANN Root
+        KSK rollover ceremony milestone matching published IANA dates.
+      L2: >-
+        Unannounced Root KSK addition/replacement, emergency DNSKEY TTL drop to
+        <=300s, or unscheduled DNSSEC algorithm addition/jump off Algorithm 8.
+      L3: >-
+        Zero-overlap Root KSK replacement or unannounced Root algorithm migration
+        corroborated by an independent sovereign TLD (.gov, .mil, .il, or .cn).
+
+  - slug: dnssec-il
+    name: Israel .il TLD DNSSEC
+    operator: ISOC-IL (.il Registry)
+    sector: state
+    region: western
+    roles: [infrastructure]
+    feed: dnssec
+    kind: dnssec_doh
+    operator_org: isoc-il
+    infra_cluster: dns-tld-il
+    discovery_url: dnssec://il
+    reference_url: https://www.isoc.org.il/domain-name-registry/dnssec
+    min_interval_seconds: 3600
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Queries DNSKEY and parent DS records for Israel's .il country-code TLD and
+      validates them to the root, filtering out routine TTL countdowns and ZSK-only churn.
+    what_it_means: >-
+      Monitors the keys that sign Israel's national .il TLD, a state registry
+      outside the US and UK.
+    what_we_watch: >-
+      .il DNSKEY KSK key tags, DNSSEC signing algorithm IDs (RSA vs ECDSA/EdDSA),
+      parent root DS records (SHA-256 / SHA-384), and emergency TTL drops.
+    triggers:
+      L1: >-
+        Routine ZSK rollover or a publicly scheduled ISOC-IL KSK/DS rollover with
+        dual-key overlap.
+      L2: >-
+        Unannounced DNSSEC algorithm jump (e.g. RSASHA256 → ECDSAP256/384 or
+        ED25519), zero-overlap KSK replacement, parent DS removal, or emergency TTL
+        drop to <=300s.
+      L3: >-
+        Emergency .il KSK/algorithm pivot or DS withdrawal corroborated by another
+        independent sovereign DNSSEC zone (.gov, .mil, .cn, or gov.uk) in 72h.
+
+  - slug: dnssec-cn
+    name: China .cn TLD DNSSEC
+    operator: CNNIC (.cn Registry)
+    sector: state
+    region: non-western
+    roles: [infrastructure]
+    feed: dnssec
+    kind: dnssec_doh
+    operator_org: cnnic
+    infra_cluster: dns-tld-cn
+    discovery_url: dnssec://cn
+    reference_url: https://www.cnnic.com.cn/
+    min_interval_seconds: 3600
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Queries DNSKEY and parent DS records for China's .cn country-code TLD and
+      validates them to the root.
+    what_it_means: >-
+      Tracks CNNIC's .cn TLD cryptographic trust chain anchored in the global DNS
+      root. Unannounced algorithm migrations, emergency KSK replacements, or DS
+      changes provide a clean geopolitical mirror to Western sovereign TLDs.
+    what_we_watch: >-
+      .cn DNSKEY KSKs, DNSSEC algorithm IDs (Algorithm 8 RSA vs ECDSA/EdDSA),
+      parent root DS digests, and abrupt TTL reductions.
+    triggers:
+      L1: >-
+        Routine ZSK signature churn or a scheduled CNNIC KSK rollover maintaining
+        valid overlapping parent DS delegation.
+      L2: >-
+        Unannounced DNSSEC algorithm switch on .cn, zero-overlap KSK replacement,
+        parent DS removal, or emergency TTL drop (<=300s).
+      L3: >-
+        Unannounced defensive DNSSEC shift at CNNIC (.cn) coinciding with a
+        parallel move at US .gov/.mil, Israel .il, or IANA Root within 72 hours.
+
+  - slug: dnssec-mil
+    name: US Military .mil TLD DNSSEC
+    operator: US DoD DISA (.mil)
+    sector: state
+    region: western
+    roles: [infrastructure]
+    feed: dnssec
+    kind: dnssec_doh
+    operator_org: us-dod-disa
+    infra_cluster: dns-tld-mil
+    discovery_url: dnssec://mil
+    reference_url: https://www.cyber.mil/
+    min_interval_seconds: 3600
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Queries DNSKEY and parent DS records for the US Department of Defense .mil
+      TLD, validated to the root. No CDN sits in front of it, so changes reflect
+      DoD / CNSA 2.0 policy directly.
+    what_it_means: >-
+      Operated by DISA for the US Department of Defense, .mil DNSSEC reflects
+      real DoD cryptographic policy without commercial CDN noise. Algorithm jumps
+      (e.g. to ECDSAP384SHA384 / Algorithm 14) or emergency KSK rolls are high-value
+      CNSA 2.0 indicators.
+    what_we_watch: >-
+      .mil DNSKEY KSKs, algorithm IDs (RSASHA256 vs ECDSAP384SHA384 / ED25519),
+      parent root DS records (SHA-256 vs SHA-384), and emergency TTL drops.
+    triggers:
+      L1: >-
+        Routine ZSK rollover or a scheduled DISA KSK rollover preserving dual-KSK /
+        dual-DS validation continuity.
+      L2: >-
+        Unannounced algorithm jump (e.g. moving to Algorithm 14 ECDSAP384SHA384),
+        zero-overlap KSK replacement, DS removal, or emergency TTL drop to <=300s.
+      L3: >-
+        Emergency .mil DNSSEC algorithm jump or KSK withdrawal corroborated by US
+        .gov, UK gov.uk, Israel .il, or China .cn within 72 hours.
+
+  - slug: dnssec-gov
+    name: US Federal .gov TLD DNSSEC
+    operator: US CISA (.gov)
+    sector: state
+    region: western
+    roles: [infrastructure]
+    feed: dnssec
+    kind: dnssec_doh
+    operator_org: us-cisa
+    infra_cluster: dns-tld-gov
+    discovery_url: dnssec://gov
+    reference_url: https://get.gov/
+    min_interval_seconds: 3600
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Queries DNSKEY and parent DS records for the US federal .gov TLD administered
+      by CISA, validated to the root, ignoring routine ZSK churn and cache TTL decay.
+    what_it_means: >-
+      CISA's .gov TLD anchors DNSSEC trust for the US federal civilian executive
+      branch, state, and local governments. It provides a clean civilian federal
+      companion to DoD's .mil TLD.
+    what_we_watch: >-
+      .gov DNSKEY KSKs, algorithm IDs (RSA vs ECDSA P-256/P-384 / EdDSA), parent
+      root DS digests, and emergency TTL drops.
+    triggers:
+      L1: >-
+        Routine ZSK rollover or a scheduled CISA .gov KSK rollover with overlapping
+        DS publication.
+      L2: >-
+        Unannounced DNSSEC algorithm jump or removal, zero-overlap KSK replacement,
+        parent DS withdrawal, or emergency TTL drop (<=300s).
+      L3: >-
+        Unannounced .gov DNSSEC emergency shift corroborated by an independent
+        sovereign zone (.mil, UK gov.uk, .il, or .cn) within 72 hours.
+
+  - slug: dnssec-gov-uk
+    name: UK Government DNSSEC (gov.uk)
+    operator: UK Government (gov.uk)
+    sector: state
+    region: western
+    roles: [infrastructure]
+    feed: dnssec
+    kind: dnssec_doh
+    operator_org: uk-gov
+    infra_cluster: nominet-nic-uk
+    discovery_url: dnssec://gov.uk
+    reference_url: https://www.iana.org/domains/root/db/uk.html
+    min_interval_seconds: 3600
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Queries DNSKEY records for gov.uk and the DS records the .uk zone publishes
+      for it, validated to the root. The zone is served from Nominet's nic.uk
+      nameservers, the same infrastructure as .uk.
+    what_it_means: >-
+      UK central and local government domains sit under gov.uk, so its signing
+      keys are the DNSSEC trust anchor for the UK public sector.
+    what_we_watch: >-
+      gov.uk DNSKEY KSKs, signing algorithm IDs (currently RSASHA256 / Algorithm
+      8), the DS records in .uk, and emergency TTL drops.
+    triggers:
+      L1: >-
+        Routine ZSK rollover or a planned KSK/DS transition retaining validation
+        overlap in .uk.
+      L2: >-
+        Unannounced algorithm change (e.g. Algorithm 8 to 13 ECDSAP256SHA256),
+        zero-overlap KSK replacement, DS removal, or emergency TTL drop.
+      L3: >-
+        Emergency gov.uk DNSSEC shift corroborated by an independent sovereign
+        zone (.gov, .mil, .il, or .cn) within 72 hours.
+
+  # ---------------------------------------------------------------------------
+  # Additional SSH endpoints (Git hosting on separate operators)
+  # ---------------------------------------------------------------------------
+  - slug: gitlab-ssh
+    name: GitLab.com SSH
+    operator: GitLab
+    sector: private
+    region: western
+    roles: [infrastructure]
+    feed: secure-connections
+    kind: ssh_kex
+    operator_org: gitlab
+    infra_cluster: gitlab-com-ssh
+    discovery_url: ssh://gitlab.com:22
+    reference_url: https://docs.gitlab.com/user/gitlab_com/
+    min_interval_seconds: 1800
+    baseline_days_required: 30
+    # Verified working on 2 December 2026. Kept disabled: the earlier GitLab SSH
+    # source was archived by the operator of this deployment.
+    enabled: false
+    coverage_note: >-
+      Unauthenticated SSH banner and SSH_MSG_KEXINIT probe of gitlab.com port 22. The
+      address is in Cloudflare's network and the banner identifies GitLab's own SSH
+      server (GitLab-SSHD), so the algorithm lists are GitLab's.
+    what_it_means: >-
+      GitLab.com is a Git hosting service run by GitLab on its own SSH server software.
+      Its algorithm choices are made separately from GitHub's.
+    what_we_watch: >-
+      RFC 4253 SSH_MSG_KEXINIT name-lists: key exchange (including ML-KEM and sntrup761
+      hybrids), server host key algorithms, ciphers, and MACs.
+    triggers:
+      L1: >-
+        Banner or software version change with the same advertised algorithms.
+      L2: >-
+        Unannounced removal of mlkem768x25519-sha256, removal of a host key algorithm,
+        or a reordering that prefers a weaker key exchange.
+      L3: >-
+        Unannounced removal of a key exchange or host key algorithm at GitLab alongside
+        a similar change on an independent SSH or TLS endpoint within 72 hours.
+
+  - slug: bitbucket-ssh
+    name: Bitbucket Cloud SSH
+    operator: Atlassian
+    sector: private
+    region: western
+    roles: [infrastructure]
+    feed: secure-connections
+    kind: ssh_kex
+    operator_org: atlassian
+    infra_cluster: atlassian-aws
+    discovery_url: ssh://bitbucket.org:22
+    reference_url: https://support.atlassian.com/bitbucket-cloud/docs/configure-ssh-and-two-step-verification/
+    min_interval_seconds: 1800
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Unauthenticated SSH banner and SSH_MSG_KEXINIT probe of bitbucket.org port 22. The
+      address is in Amazon's network (AS16509).
+    what_it_means: >-
+      Bitbucket Cloud is Atlassian's Git hosting service. It is run by a different
+      company from GitHub and GitLab and is hosted on AWS.
+    what_we_watch: >-
+      RFC 4253 SSH_MSG_KEXINIT name-lists: key exchange (including ML-KEM and sntrup761
+      hybrids), server host key algorithms, ciphers, and MACs.
+    triggers:
+      L1: >-
+        Banner or software version change with the same advertised algorithms.
+      L2: >-
+        Unannounced removal of mlkem768x25519-sha256, removal of a host key algorithm,
+        or a reordering that prefers a weaker key exchange.
+      L3: >-
+        Unannounced removal of a key exchange or host key algorithm at Atlassian
+        alongside a similar change on an independent SSH or TLS endpoint within 72
+        hours.
+
+  - slug: azure-devops-ssh
+    name: Azure DevOps SSH
+    operator: Microsoft
+    sector: private
+    region: western
+    roles: [infrastructure]
+    feed: secure-connections
+    kind: ssh_kex
+    operator_org: microsoft
+    infra_cluster: azure-devops
+    discovery_url: ssh://ssh.dev.azure.com:22
+    reference_url: https://learn.microsoft.com/en-us/azure/devops/repos/git/use-ssh-keys-to-authenticate
+    min_interval_seconds: 1800
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Unauthenticated SSH banner and SSH_MSG_KEXINIT probe of ssh.dev.azure.com port 22.
+      When added, the endpoint advertised only finite-field Diffie-Hellman key exchange
+      and RSA host keys, with no post-quantum hybrid.
+    what_it_means: >-
+      Azure DevOps is Microsoft's Git hosting service. Microsoft also owns GitHub, so
+      both carry the operator tag 'microsoft' and count as one operator in
+      corroboration.
+    what_we_watch: >-
+      RFC 4253 SSH_MSG_KEXINIT name-lists: key exchange (including ML-KEM and sntrup761
+      hybrids), server host key algorithms, ciphers, and MACs.
+    triggers:
+      L1: >-
+        Banner or software version change with the same advertised algorithms.
+      L2: >-
+        Unannounced removal of a Diffie-Hellman group or RSA host key algorithm, or the
+        appearance of a post-quantum key exchange with no entry in the migrations
+        ledger.
+      L3: >-
+        Unannounced removal of a key exchange or host key algorithm at Microsoft
+        alongside a similar change on an independent SSH or TLS endpoint within 72
+        hours.
+
+  - slug: codeberg-ssh
+    name: Codeberg SSH
+    operator: Codeberg e.V.
+    sector: nonprofit
+    region: western
+    roles: [infrastructure]
+    feed: secure-connections
+    kind: ssh_kex
+    operator_org: codeberg
+    infra_cluster: codeberg-in-berlin
+    discovery_url: ssh://codeberg.org:22
+    reference_url: https://docs.codeberg.org/security/ssh-fingerprint/
+    min_interval_seconds: 1800
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Unauthenticated SSH banner and SSH_MSG_KEXINIT probe of codeberg.org port 22. The
+      address is in the network of IN-Berlin (AS29670) and the banner reports a Debian
+      OpenSSH build.
+    what_it_means: >-
+      Codeberg is a Git hosting service run by the association Codeberg e.V. It
+      answers with a Debian build of OpenSSH, so its algorithm lists depend on the
+      OpenSSH version and configuration it has installed.
+    what_we_watch: >-
+      RFC 4253 SSH_MSG_KEXINIT name-lists: key exchange (including ML-KEM and sntrup761
+      hybrids), server host key algorithms, ciphers, and MACs.
+    triggers:
+      L1: >-
+        Banner or software version change with the same advertised algorithms.
+      L2: >-
+        Unannounced removal of mlkem768x25519-sha256 or sntrup761x25519-sha512, removal
+        of a host key algorithm, or a reordering that prefers a weaker key exchange.
+      L3: >-
+        Unannounced removal of a key exchange or host key algorithm at Codeberg e.V.
+        alongside a similar change on an independent SSH or TLS endpoint within 72
+        hours.
+
+  # ---------------------------------------------------------------------------
+  # Country-code TLD DNSSEC
+  # ---------------------------------------------------------------------------
+  - slug: dnssec-uk
+    name: United Kingdom .uk TLD DNSSEC
+    operator: Nominet UK (.uk)
+    sector: nonprofit
+    region: western
+    roles: [infrastructure]
+    feed: dnssec
+    kind: dnssec_doh
+    operator_org: nominet
+    infra_cluster: nominet-nic-uk
+    discovery_url: dnssec://uk
+    reference_url: https://www.iana.org/domains/root/db/uk.html
+    min_interval_seconds: 3600
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Queries DNSKEY records for the .uk zone and the DS records the root zone publishes
+      for it, validated to the root. The zone is served from Nominet's nic.uk
+      nameservers, the same infrastructure as gov.uk, so both sources share one
+      infrastructure cluster.
+    what_it_means: >-
+      IANA lists Nominet UK as the manager of .uk. Every signed name under .uk,
+      including gov.uk, validates through these keys.
+    what_we_watch: >-
+      .uk DNSKEY KSKs, signing algorithm IDs (currently RSASHA256 / Algorithm 8), the DS
+      records in the root zone, and emergency TTL drops.
+    triggers:
+      L1: >-
+        Routine ZSK rollover or a planned KSK/DS transition that keeps validation
+        overlap in the root zone.
+      L2: >-
+        Unannounced algorithm change (e.g. to ECDSAP256SHA256 / Algorithm 13), zero-
+        overlap KSK replacement, DS removal, or emergency TTL drop.
+      L3: >-
+        Emergency .uk DNSSEC shift corroborated by an independently operated zone within
+        72 hours.
+
+  - slug: dnssec-de
+    name: Germany .de TLD DNSSEC
+    operator: DENIC eG (.de)
+    sector: nonprofit
+    region: western
+    roles: [infrastructure]
+    feed: dnssec
+    kind: dnssec_doh
+    operator_org: denic
+    infra_cluster: dns-tld-de
+    discovery_url: dnssec://de
+    reference_url: https://www.iana.org/domains/root/db/de.html
+    min_interval_seconds: 3600
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Queries DNSKEY records for the .de zone and the DS records the root zone publishes
+      for it, validated to the root. The zone is served from nameservers under nic.de
+      and de.net.
+    what_it_means: >-
+      IANA lists DENIC eG, a registered cooperative in Frankfurt, as the manager of .de.
+      Every signed name under .de validates through these keys.
+    what_we_watch: >-
+      .de DNSKEY KSKs, signing algorithm IDs (currently RSASHA256 / Algorithm 8), the DS
+      records in the root zone, and emergency TTL drops.
+    triggers:
+      L1: >-
+        Routine ZSK rollover or a planned KSK/DS transition that keeps validation
+        overlap in the root zone.
+      L2: >-
+        Unannounced algorithm change (e.g. to ECDSAP256SHA256 / Algorithm 13), zero-
+        overlap KSK replacement, DS removal, or emergency TTL drop.
+      L3: >-
+        Emergency .de DNSSEC shift corroborated by an independently operated zone within
+        72 hours.
+
+  - slug: dnssec-jp
+    name: Japan .jp TLD DNSSEC
+    operator: Japan Registry Services (.jp)
+    sector: private
+    region: non-western
+    roles: [infrastructure]
+    feed: dnssec
+    kind: dnssec_doh
+    operator_org: jprs
+    infra_cluster: dns-tld-jp
+    discovery_url: dnssec://jp
+    reference_url: https://www.iana.org/domains/root/db/jp.html
+    min_interval_seconds: 3600
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Queries DNSKEY records for the .jp zone and the DS records the root zone publishes
+      for it, validated to the root. The zone is served from nameservers under dns.jp.
+    what_it_means: >-
+      IANA lists Japan Registry Services Co., Ltd. as the manager of .jp. Every signed
+      name under .jp validates through these keys.
+    what_we_watch: >-
+      .jp DNSKEY KSKs, signing algorithm IDs (currently RSASHA256 / Algorithm 8), the DS
+      records in the root zone, and emergency TTL drops.
+    triggers:
+      L1: >-
+        Routine ZSK rollover or a planned KSK/DS transition that keeps validation
+        overlap in the root zone.
+      L2: >-
+        Unannounced algorithm change (e.g. to ECDSAP256SHA256 / Algorithm 13), zero-
+        overlap KSK replacement, DS removal, or emergency TTL drop.
+      L3: >-
+        Emergency .jp DNSSEC shift corroborated by an independently operated zone within
+        72 hours.
+
+  - slug: dnssec-br
+    name: Brazil .br TLD DNSSEC
+    operator: CGI.br / NIC.br (.br)
+    sector: nonprofit
+    region: non-western
+    roles: [infrastructure]
+    feed: dnssec
+    kind: dnssec_doh
+    operator_org: nic-br
+    infra_cluster: dns-tld-br
+    discovery_url: dnssec://br
+    reference_url: https://www.iana.org/domains/root/db/br.html
+    min_interval_seconds: 3600
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Queries DNSKEY records for the .br zone and the DS records the root zone publishes
+      for it, validated to the root. The zone is served from nameservers under dns.br.
+    what_it_means: >-
+      IANA lists the Comite Gestor da Internet no Brasil as the manager of .br. The zone
+      is signed with ECDSA, unlike the RSA-signed root, .uk, .de and .jp zones.
+    what_we_watch: >-
+      .br DNSKEY KSKs, signing algorithm IDs (currently ECDSAP256SHA256 / Algorithm 13),
+      the DS records in the root zone, and emergency TTL drops.
+    triggers:
+      L1: >-
+        Routine ZSK rollover or a planned KSK/DS transition that keeps validation
+        overlap in the root zone.
+      L2: >-
+        Unannounced algorithm change (e.g. to RSASHA256 / Algorithm 8), zero-overlap KSK
+        replacement, DS removal, or emergency TTL drop.
+      L3: >-
+        Emergency .br DNSSEC shift corroborated by an independently operated zone within
+        72 hours.
+
+  - slug: dnssec-in
+    name: India .in TLD DNSSEC
+    operator: National Internet Exchange of India (.in)
+    sector: nonprofit
+    region: non-western
+    roles: [infrastructure]
+    feed: dnssec
+    kind: dnssec_doh
+    operator_org: nixi
+    infra_cluster: dns-tld-in
+    discovery_url: dnssec://in
+    reference_url: https://www.iana.org/domains/root/db/in.html
+    min_interval_seconds: 3600
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Queries DNSKEY records for the .in zone and the DS records the root zone publishes
+      for it, validated to the root. The zone is served from nameservers under
+      registry.in.
+    what_it_means: >-
+      IANA lists the National Internet Exchange of India as the manager of .in. The zone
+      is signed with ECDSA.
+    what_we_watch: >-
+      .in DNSKEY KSKs, signing algorithm IDs (currently ECDSAP256SHA256 / Algorithm 13),
+      the DS records in the root zone, and emergency TTL drops.
+    triggers:
+      L1: >-
+        Routine ZSK rollover or a planned KSK/DS transition that keeps validation
+        overlap in the root zone.
+      L2: >-
+        Unannounced algorithm change (e.g. to RSASHA256 / Algorithm 8), zero-overlap KSK
+        replacement, DS removal, or emergency TTL drop.
+      L3: >-
+        Emergency .in DNSSEC shift corroborated by an independently operated zone within
+        72 hours.
+
+  - slug: dnssec-za
+    name: South Africa .za TLD DNSSEC
+    operator: ZA Domain Name Authority (.za)
+    sector: state
+    region: non-western
+    roles: [infrastructure]
+    feed: dnssec
+    kind: dnssec_doh
+    operator_org: zadna
+    infra_cluster: dns-tld-za
+    discovery_url: dnssec://za
+    reference_url: https://www.iana.org/domains/root/db/za.html
+    min_interval_seconds: 3600
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Queries DNSKEY records for the .za zone and the DS records the root zone publishes
+      for it, validated to the root. The zone is served by three nameservers named
+      under is.co.za, dnsnode.net and pch.net.
+    what_it_means: >-
+      IANA lists the ZA Domain Name Authority as the manager of .za. Every signed name
+      under .za validates through these keys.
+    what_we_watch: >-
+      .za DNSKEY KSKs, signing algorithm IDs (currently RSASHA256 / Algorithm 8), the DS
+      records in the root zone, and emergency TTL drops.
+    triggers:
+      L1: >-
+        Routine ZSK rollover or a planned KSK/DS transition that keeps validation
+        overlap in the root zone.
+      L2: >-
+        Unannounced algorithm change (e.g. to ECDSAP256SHA256 / Algorithm 13), zero-
+        overlap KSK replacement, DS removal, or emergency TTL drop.
+      L3: >-
+        Emergency .za DNSSEC shift corroborated by an independently operated zone within
+        72 hours.
+
+  - slug: dnssec-au
+    name: Australia .au TLD DNSSEC
+    operator: .au Domain Administration (.au)
+    sector: nonprofit
+    region: western
+    roles: [infrastructure]
+    feed: dnssec
+    kind: dnssec_doh
+    operator_org: auda
+    infra_cluster: dns-tld-au
+    discovery_url: dnssec://au
+    reference_url: https://www.iana.org/domains/root/db/au.html
+    min_interval_seconds: 3600
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Queries DNSKEY records for the .au zone and the DS records the root zone publishes
+      for it, validated to the root. The zone is served from nameservers named directly
+      under .au.
+    what_it_means: >-
+      IANA lists .au Domain Administration (auDA) as the manager of .au. Every signed
+      name under .au validates through these keys.
+    what_we_watch: >-
+      .au DNSKEY KSKs, signing algorithm IDs (currently RSASHA256 / Algorithm 8), the DS
+      records in the root zone, and emergency TTL drops.
+    triggers:
+      L1: >-
+        Routine ZSK rollover or a planned KSK/DS transition that keeps validation
+        overlap in the root zone.
+      L2: >-
+        Unannounced algorithm change (e.g. to ECDSAP256SHA256 / Algorithm 13), zero-
+        overlap KSK replacement, DS removal, or emergency TTL drop.
+      L3: >-
+        Emergency .au DNSSEC shift corroborated by an independently operated zone within
+        72 hours.
+
+  # ---------------------------------------------------------------------------
+  # East Asian consumer OIDC issuers
+  # ---------------------------------------------------------------------------
+  - slug: line-oidc
+    name: LINE Login
+    operator: LY Corporation (LINE)
+    sector: private
+    region: non-western
+    roles: [identity]
+    feed: sign-ins
+    kind: oidc_jwks
+    operator_org: ly-corporation
+    infra_cluster: akamai-edge
+    discovery_url: https://access.line.me/.well-known/openid-configuration
+    jwks_hosts: [api.line.me]
+    reference_url: https://developers.line.biz/en/docs/line-login/verify-id-token/
+    min_interval_seconds: 1800
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Tracks the LINE Login OIDC discovery document at access.line.me and the JWKS it
+      points to on api.line.me. Both hostnames resolve to Akamai, so the source shares
+      the 'akamai-edge' cluster. Publication of a key does not prove it is in use for
+      signing.
+    what_it_means: >-
+      Publishes the public keys that apps use to verify LINE Login ID tokens. LINE is
+      operated by LY Corporation, which also operates Yahoo! JAPAN, so the two sources
+      share an operator tag.
+    what_we_watch: >-
+      OIDC discovery metadata and JWKS keys by RFC 7638 thumbprint, key size or curve,
+      algorithm, and key overlap. When added the key set held ES256 keys on P-256.
+    triggers:
+      L1: >-
+        Key addition or retirement where the remaining keys stay published for
+        verification.
+      L2: >-
+        Unannounced change of key type, key size or signing algorithm, or removal of
+        every previously published key with no overlap.
+      L3: >-
+        Abrupt withdrawal of LY Corporation (LINE) signing keys alongside a similar
+        unannounced change at an independent identity provider within 72 hours.
+
+  - slug: yahoo-japan-oidc
+    name: Yahoo! JAPAN ID (YConnect)
+    operator: LY Corporation (Yahoo! JAPAN)
+    sector: private
+    region: non-western
+    roles: [identity]
+    feed: sign-ins
+    kind: oidc_jwks
+    operator_org: ly-corporation
+    infra_cluster: yahoo-japan-network
+    discovery_url: https://auth.login.yahoo.co.jp/yconnect/v2/.well-known/openid-configuration
+    reference_url: https://developer.yahoo.co.jp/yconnect/
+    min_interval_seconds: 1800
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Tracks the YConnect v2 OIDC discovery document and JWKS on auth.login.yahoo.co.jp,
+      which is served from Yahoo Japan's own network (AS24572). Publication of a key
+      does not prove it is in use for signing.
+    what_it_means: >-
+      Publishes the public keys that sites use to verify Yahoo! JAPAN ID tokens. It has
+      the same operator as LINE Login but runs on separate infrastructure.
+    what_we_watch: >-
+      OIDC discovery metadata and JWKS keys by RFC 7638 thumbprint, key size or curve,
+      algorithm, and key overlap. When added the key set held two RS256 RSA-2048 keys.
+    triggers:
+      L1: >-
+        Key addition or retirement where the remaining keys stay published for
+        verification.
+      L2: >-
+        Unannounced change of key type, key size or signing algorithm, or removal of
+        every previously published key with no overlap.
+      L3: >-
+        Abrupt withdrawal of LY Corporation (Yahoo! JAPAN) signing keys alongside a
+        similar unannounced change at an independent identity provider within 72 hours.
+
+  - slug: kakao-oidc
+    name: Kakao Login
+    operator: Kakao
+    sector: private
+    region: non-western
+    roles: [identity]
+    feed: sign-ins
+    kind: oidc_jwks
+    operator_org: kakao
+    infra_cluster: kakao-network
+    discovery_url: https://kauth.kakao.com/.well-known/openid-configuration
+    reference_url: https://developers.kakao.com/docs/latest/en/kakaologin/utilize
+    min_interval_seconds: 1800
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Tracks the Kakao Login OIDC discovery document and JWKS on kauth.kakao.com, which
+      is served from Kakao's own network (AS152199). Publication of a key does not prove
+      it is in use for signing.
+    what_it_means: >-
+      Publishes the public keys that apps use to verify Kakao Login ID tokens. Kakao is
+      a South Korean company and runs this endpoint on its own network.
+    what_we_watch: >-
+      OIDC discovery metadata and JWKS keys by RFC 7638 thumbprint, key size or curve,
+      algorithm, and key overlap. When added the key set held two RS256 RSA-2048 keys.
+    triggers:
+      L1: >-
+        Key addition or retirement where the remaining keys stay published for
+        verification.
+      L2: >-
+        Unannounced change of key type, key size or signing algorithm, or removal of
+        every previously published key with no overlap.
+      L3: >-
+        Abrupt withdrawal of Kakao signing keys alongside a similar unannounced change
+        at an independent identity provider within 72 hours.
+
+  - slug: naver-oidc
+    name: Naver Login
+    operator: Naver
+    sector: private
+    region: non-western
+    roles: [identity]
+    feed: sign-ins
+    kind: oidc_jwks
+    operator_org: naver
+    infra_cluster: naver-cloud-network
+    discovery_url: https://nid.naver.com/.well-known/openid-configuration
+    reference_url: https://developers.naver.com/docs/login/devguide/devguide.md
+    min_interval_seconds: 1800
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Tracks the Naver Login OIDC discovery document and JWKS on nid.naver.com, which is
+      served from Naver Cloud's network (AS23576). Publication of a key does not prove
+      it is in use for signing.
+    what_it_means: >-
+      Publishes the public keys that apps use to verify Naver Login ID tokens. Naver is
+      a South Korean company and runs this endpoint on its own network, separate from
+      Kakao.
+    what_we_watch: >-
+      OIDC discovery metadata and JWKS keys by RFC 7638 thumbprint, key size or curve,
+      algorithm, and key overlap. When added the key set held two RSA-2048 keys with no
+      'alg' member.
+    triggers:
+      L1: >-
+        Key addition or retirement where the remaining keys stay published for
+        verification.
+      L2: >-
+        Unannounced change of key type, key size or signing algorithm, or removal of
+        every previously published key with no overlap.
+      L3: >-
+        Abrupt withdrawal of Naver signing keys alongside a similar unannounced change
+        at an independent identity provider within 72 hours.
+
+  # ---------------------------------------------------------------------------
+  # Additional TLS edges
+  # ---------------------------------------------------------------------------
+  - slug: akamai-tls
+    name: Akamai Edge (TLS 1.3)
+    operator: Akamai
+    sector: private
+    region: western
+    roles: [infrastructure]
+    feed: secure-connections
+    kind: tls_probe
+    operator_org: akamai
+    infra_cluster: akamai-edge
+    discovery_url: tls://www.akamai.com:443
+    reference_url: https://techdocs.akamai.com/home/
+    min_interval_seconds: 1800
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Verified TLS probe of www.akamai.com, which is served from Akamai's own network
+      (AS20940). It is the reference source for the 'akamai-edge' cluster, which LINE
+      Login also uses.
+    what_it_means: >-
+      Akamai is a content delivery network. This probe shows what Akamai's edge
+      negotiates for its own site, which is configured separately from Cloudflare,
+      Fastly, Google and AWS.
+    what_we_watch: >-
+      TLS version, key exchange group (X25519MLKEM768 when added), cipher suite, leaf
+      key type and size, and issuing CA.
+    triggers:
+      L1: >-
+        Routine leaf certificate renewal with the same key type, issuer, protocol
+        version, cipher suite and key exchange group.
+      L2: >-
+        Unannounced fall back from X25519MLKEM768 to a classical group, a TLS version
+        downgrade, a cipher suite change, or a change of leaf key type.
+      L3: >-
+        Unannounced key exchange, cipher or protocol change at Akamai corroborated by an
+        independent edge within 72 hours.
+
+  - slug: tencent-cloud-tls
+    name: Tencent Cloud (TLS 1.3)
+    operator: Tencent
+    sector: private
+    region: non-western
+    roles: [infrastructure]
+    feed: secure-connections
+    kind: tls_probe
+    operator_org: tencent
+    infra_cluster: tencent-cloud-edge
+    discovery_url: tls://www.tencentcloud.com:443
+    reference_url: https://www.tencentcloud.com/
+    min_interval_seconds: 1800
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Verified TLS probe of www.tencentcloud.com, Tencent Cloud's international site.
+      From the collector's vantage the address is in AS139341. Other regions may reach a
+      different edge.
+    what_it_means: >-
+      Tencent Cloud is the cloud platform of Tencent, a Chinese company. The site is
+      served with a certificate issued to Tencent Technology (Shenzhen).
+    what_we_watch: >-
+      TLS version, key exchange group (classical X25519 when added), cipher suite, leaf
+      key type and size (RSA-2048 when added), and issuing CA.
+    triggers:
+      L1: >-
+        Routine leaf certificate renewal with the same key type, issuer, protocol
+        version, cipher suite and key exchange group.
+      L2: >-
+        Unannounced TLS version downgrade, cipher suite change, change of leaf key type
+        or size, or the appearance of a post-quantum hybrid group with no ledger entry.
+      L3: >-
+        Unannounced key exchange, cipher or protocol change at Tencent corroborated by
+        an independent edge within 72 hours.
+
+  - slug: baidu-tls
+    name: Baidu (TLS)
+    operator: Baidu
+    sector: private
+    region: non-western
+    roles: [infrastructure]
+    feed: secure-connections
+    kind: tls_probe
+    operator_org: baidu
+    infra_cluster: baidu-edge
+    discovery_url: tls://www.baidu.com:443
+    reference_url: https://www.baidu.com/
+    min_interval_seconds: 1800
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Verified TLS probe of www.baidu.com, which is served from Baidu's own network
+      (AS55967). When added the endpoint negotiated TLS 1.2 with ECDHE on P-256 and
+      AES-128-GCM, not TLS 1.3.
+    what_it_means: >-
+      Baidu is a Chinese search company that serves its main site from its own network.
+      It does not share a CDN with any other monitored source.
+    what_we_watch: >-
+      TLS version (1.2 when added), ECDHE group, cipher suite, leaf key type and size
+      (RSA-2048 when added), and issuing CA.
+    triggers:
+      L1: >-
+        Routine leaf certificate renewal with the same key type, issuer, protocol
+        version, cipher suite and key exchange group.
+      L2: >-
+        Unannounced cipher suite change, change of leaf key type or size, or a move to
+        TLS 1.3 or a post-quantum hybrid group with no ledger entry.
+      L3: >-
+        Unannounced key exchange, cipher or protocol change at Baidu corroborated by an
+        independent edge within 72 hours.
+
+  - slug: yandex-tls
+    name: Yandex (TLS 1.3)
+    operator: Yandex
+    sector: private
+    region: non-western
+    roles: [infrastructure]
+    feed: secure-connections
+    kind: tls_probe
+    operator_org: yandex
+    infra_cluster: yandex-edge
+    discovery_url: tls://ya.ru:443
+    reference_url: https://yandex.com/company/
+    min_interval_seconds: 1800
+    baseline_days_required: 30
+    enabled: true
+    coverage_note: >-
+      Verified TLS probe of ya.ru, which is served from Yandex's own network (AS13238).
+    what_it_means: >-
+      Yandex is a Russian search company that serves ya.ru from its own network. It does
+      not share a CDN with any other monitored source.
+    what_we_watch: >-
+      TLS version, key exchange group (classical X25519 when added), cipher suite, leaf
+      key type and size (ECDSA P-256 when added), and issuing CA.
+    triggers:
+      L1: >-
+        Routine leaf certificate renewal with the same key type, issuer, protocol
+        version, cipher suite and key exchange group.
+      L2: >-
+        Unannounced TLS version downgrade, cipher suite change, change of leaf key type,
+        or the appearance of a post-quantum hybrid group with no ledger entry.
+      L3: >-
+        Unannounced key exchange, cipher or protocol change at Yandex corroborated by an
+        independent edge within 72 hours.

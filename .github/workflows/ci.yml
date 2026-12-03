@@ -1,0 +1,117 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-test:
+    name: Lint & Offline Tests (SQLite)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Set up uv and Python 3.13
+        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          enable-cache: true
+          python-version: "3.13"
+
+      - name: Install dependencies (frozen lockfile)
+        run: uv sync --frozen
+
+      - name: Lint with Ruff
+        run: uv run ruff check .
+
+      - name: Run offline test suite
+        run: uv run pytest -q
+
+  postgres:
+    name: Migration & Tests on PostgreSQL
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: impliednotice
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: impliednotice_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U impliednotice -d impliednotice_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://impliednotice:ci-only-password@localhost:5432/impliednotice_ci
+      TEST_DATABASE_URL: postgresql://impliednotice:ci-only-password@localhost:5432/impliednotice_ci
+      DEBUG: "true"
+      # The migration steps below must be what builds the schema, not the app boot.
+      AUTO_MIGRATE: "false"
+      SEED_ON_BOOT: "false"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Set up uv and Python 3.13
+        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          enable-cache: true
+          python-version: "3.13"
+
+      - name: Install dependencies (frozen lockfile)
+        run: uv sync --frozen
+
+      - name: Apply migrations to an empty database
+        run: uv run flask --app run db upgrade
+
+      - name: Models and migrations must agree
+        run: uv run flask --app run db check
+
+      - name: Append-only trigger tests (must run, not skip)
+        run: |
+          set -euo pipefail
+          uv run pytest -q -rs tests/test_postgres.py | tee postgres-tests.log
+          if grep -q SKIPPED postgres-tests.log; then
+            echo "PostgreSQL-only tests were skipped" >&2
+            exit 1
+          fi
+
+      - name: Run the whole test suite on PostgreSQL
+        run: uv run pytest -q
+
+  docker-smoke:
+    name: Docker Build Check
+    runs-on: ubuntu-latest
+    needs: lint-and-test
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Build image (no push)
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          push: false
+          tags: impliednotice:ci
+          cache-from: type=gha
+          cache-to: ${{ github.event_name == 'push' && 'type=gha,mode=max' || '' }}

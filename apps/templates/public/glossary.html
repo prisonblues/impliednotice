@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% from "includes/icons.html" import glossary_category_icon %}
+{% block title %}Cryptographic Glossary | {{ brand_name }}{% endblock %}
+{% block description %}Plain-English definitions of cryptographic protocols, ciphers, key exchanges, signatures, hashes, WebPKI concepts, and point-in-time witnesses used across {{ brand_name }}.{% endblock %}
+{% block og_title %}Cryptographic Glossary | {{ brand_name }}{% endblock %}
+{% block og_description %}Plain-English guide to every cryptographic acronym and mechanism tracked by {{ brand_name }}.{% endblock %}
+{% block og_image %}{{ og_image_url('methodology') }}{% endblock %}
+
+{% block content %}
+<div data-glossary-page="true">
+  <h1>Cryptographic Glossary</h1>
+  <p class="lead">
+    Every protocol, key exchange, cipher, signature family, hash primitive, and proof witness
+    referenced across {{ brand_name }}, written in plain English. Cryptographic primitives are
+    tagged by <strong>design &amp; provenance</strong> (such as <a href="#nums">NUMS / Rigid</a>,
+    <a href="#opaque-seed">Opaque seed</a>, <a href="#post-quantum">Post-quantum</a>, and
+    <a href="#structured-lattice">Structured lattice</a>) so you can tell at a glance where
+    constants come from and what math a primitive relies on. Hover or focus any dotted term
+    elsewhere on the site for a quick preview with a direct link back here.
+  </p>
+
+  <section class="section card glossary-controls">
+    <div class="glossary-filter-group">
+      <span class="glossary-filter-label">Category</span>
+      <div class="glossary-filter-row" role="group" aria-label="Filter glossary by category">
+        <button type="button" class="gloss-filter-btn is-active" data-gloss-filter="all">
+          All <span class="mono small">({{ entries | length }})</span>
+        </button>
+        {% for cat in categories %}
+          <button type="button" class="gloss-filter-btn gloss-cat-{{ cat.key }}" data-gloss-filter="{{ cat.key }}">
+            {{ glossary_category_icon(cat.key, 14) }}
+            <span>{{ cat.label }}</span>
+            <span class="mono small">({{ cat.count }})</span>
+          </button>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="glossary-filter-group">
+      <span class="glossary-filter-label">Design &amp; Provenance</span>
+      <div class="glossary-filter-row" role="group" aria-label="Filter glossary by design and provenance">
+        <button type="button" class="gloss-filter-btn is-active" data-gloss-tag="all">
+          All
+        </button>
+        {% for tag in tags %}
+          <button
+            type="button"
+            class="gloss-filter-btn gloss-tag-{{ tag.key }}"
+            data-gloss-tag="{{ tag.key }}"
+            title="{{ tag.description }}"
+          >
+            <span>{{ tag.label }}</span>
+            <span class="mono small">({{ tag.count }})</span>
+          </button>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="glossary-search-row">
+      <label for="glossary-search" class="small muted">Filter terms:</label>
+      <input
+        id="glossary-search"
+        type="search"
+        placeholder="Search NUMS, opaque seed, ML-KEM, secp256k1, JWKS, drand…"
+        autocomplete="off"
+      >
+    </div>
+  </section>
+
+  <section class="section glossary-grid" id="glossary-list">
+    {% for item in entries %}
+      <article
+        class="card glossary-card"
+        id="{{ item.slug }}"
+        data-category="{{ item.category }}"
+        data-tags="{{ item.tags | join(',') }}"
+        data-search="{{ (item.term ~ ' ' ~ item.expansion ~ ' ' ~ (item.aliases | join(' ')) ~ ' ' ~ item.short ~ ' ' ~ item.detail ~ ' ' ~ item.category_label ~ ' ' ~ (item.tag_items | map(attribute='label') | join(' ')) ~ ' ' ~ (item.tags | join(' '))) | lower }}"
+      >
+        <div class="glossary-card-head">
+          <div>
+            <h2 class="glossary-term">
+              <a href="#{{ item.slug }}" class="glossary-anchor">{{ item.term }}</a>
+            </h2>
+            <div class="glossary-expansion">{{ item.expansion }}</div>
+          </div>
+          <span class="gloss-cat-pill gloss-cat-{{ item.category }}">
+            {{ glossary_category_icon(item.category, 13) }}
+            <span>{{ item.category_label }}</span>
+          </span>
+        </div>
+
+        {% if item.tag_items %}
+          <div class="glossary-tag-row" aria-label="Design and provenance tags">
+            {% for tag in item.tag_items %}
+              <a
+                href="#{{ tag.slug }}"
+                class="gloss-tag-chip gloss-tag-{{ tag.key }}"
+                title="{{ tag.description }}"
+              >{{ tag.label }}</a>
+            {% endfor %}
+          </div>
+        {% endif %}
+
+        <p class="glossary-short">{{ item.short }}</p>
+        <p class="glossary-detail small muted">{{ item.detail }}</p>
+
+        <div class="glossary-meta small">
+          {% if item.aliases %}
+            <span class="muted">Also appears as:
+              {% for alias in item.aliases %}
+                <code class="mono">{{ alias }}</code>{% if not loop.last %}, {% endif %}
+              {% endfor %}
+            </span>
+          {% endif %}
+          {% if item.spec_url %}
+            <a href="{{ item.spec_url }}" rel="noopener noreferrer" class="mono">
+              Spec: {{ item.spec_label or item.spec_url }} &rarr;
+            </a>
+          {% endif %}
+        </div>
+      </article>
+    {% endfor %}
+  </section>
+
+  <p id="glossary-empty" class="muted" hidden>No glossary entries match that filter.</p>
+</div>
+
+<script src="{{ url_for('static', filename='js/glossary-filter.js') }}" defer></script>
+{% endblock %}

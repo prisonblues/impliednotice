@@ -1,0 +1,653 @@
+{% extends "base.html" %}
+{% from "includes/icons.html" import confirmed_badge, event_badge, level_icon, numbered_badge, source_badges with context %}
+{% from "includes/key_popover.html" import key_popover %}
+{% block title %}{{ brand_name }} | Live Cryptographic Canary &amp; Key Watch{% endblock %}
+{% block description %}An open cryptographic canary tracking public OIDC signing keys, TLS 1.3 ML-KEM, SSH KEX, WebPKI revocations, and DNSSEC roots by SHA-256 hash.{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/live-charts.css') }}">
+{% endblock %}
+
+{% block content %}
+<section>
+  <h1>If cryptography weakens, this is your {{ brand_name }}.</h1>
+  <h2 class="hero-sub">
+    We track changes to the cryptography behind sign-ins, websites and DNS, and publish the evidence.
+  </h2>
+  <p class="lead">
+    An open cryptographic canary watching public signing keys, post-quantum handshakes, CA revocations,
+    and DNSSEC trust anchors. Each archived observation has a SHA-256 digest you can verify.
+  </p>
+
+  <div class="hero-cta-row">
+    {% if confirmed_notices %}
+      <a class="btn" href="{{ url_for('public.event_detail', slug=confirmed_notices[0].slug) }}">See what changed →</a>
+    {% elif active_alerts %}
+      <a class="btn" href="{{ url_for('public.event_detail', slug=active_alerts[0].slug) }}">See what changed →</a>
+    {% elif published_events %}
+      <a class="btn" href="{{ url_for('public.event_detail', slug=published_events[0].slug) }}">See what changed →</a>
+    {% else %}
+      <a class="btn" href="{{ url_for('public.checks_log') }}">See what changed →</a>
+    {% endif %}
+    <a class="btn btn-secondary" href="#change-timeline">See who changed, and when ↓</a>
+    {% if published_events or active_alerts or confirmed_notices %}
+      <a class="btn btn-secondary" href="{{ url_for('public.checks_log') }}">Browse transparent ping log</a>
+    {% endif %}
+  </div>
+
+  <!-- Dominant Current State / Signal Posture Hero -->
+  <div class="posture-hero level-{{ overall_signal.badge }}" aria-label="Current cryptographic posture">
+    <div class="posture-hero-head">
+      <div class="posture-hero-main">
+        <div class="posture-hero-icon" aria-hidden="true">
+          {{ level_icon(overall_signal.code if overall_signal.code is not none else 'awaiting', 44) }}
+        </div>
+        <div>
+          <div class="posture-kicker">Current Signal</div>
+          <h2 class="posture-title">
+            {% if overall_signal.code is not none %}<span class="posture-title-code">{{ overall_signal.code }}</span> · {% endif %}{{ overall_signal.name }}
+          </h2>
+          <p class="posture-summary">{{ overall_signal.summary }}</p>
+          <p class="posture-summary small" id="review-backlog">
+            {% if review_backlog.pending %}
+              <strong>{{ review_backlog.pending }}</strong> automated candidate{{ '' if review_backlog.pending == 1 else 's' }}
+              await{{ 's' if review_backlog.pending == 1 else '' }} human review{% if review_backlog.oldest_pending_days %}
+              (oldest {{ review_backlog.oldest_pending_days }} day{{ '' if review_backlog.oldest_pending_days == 1 else 's' }}){% endif %}.
+              The signal above reflects published events only.
+            {% else %}
+              No automated candidates are awaiting human review.
+            {% endif %}
+            {% if baseline.established %}Baseline established for {{ baseline.mature }} of {{ baseline.total }} sources.{% endif %}
+          </p>
+        </div>
+      </div>
+      <div class="posture-meta-stamp">
+        <div><strong>{{ total_checks }}</strong> checks · <strong>{{ total_snapshots }}</strong> snapshots</div>
+        <div>{% if last_ping_at %}Last ping: {{ last_ping_at | utc_sec }}{% else %}Awaiting first check{% endif %}</div>
+      </div>
+    </div>
+
+    {% for notice in confirmed_notices %}
+      <div class="posture-alert-strip alert-confirmed">
+        <div>{{ confirmed_badge() }} <strong><a href="{{ url_for('public.event_detail', slug=notice.slug) }}">{{ notice.title }}</a></strong></div>
+      </div>
+    {% endfor %}
+
+    {% if active_alerts %}
+      {% set top_alert = active_alerts[0] %}
+      <div class="posture-alert-strip alert-{{ overall_signal.badge }}" role="status">
+        <div>
+          {{ event_badge(top_alert.significance) }}
+          <strong style="margin-left: 6px;">Active published alert:</strong>
+          <a href="{{ url_for('public.event_detail', slug=top_alert.slug) }}">{{ top_alert.title }}</a>
+          <span class="mono small muted">({{ top_alert.observed_at | utc }})</span>
+        </div>
+        <a class="small" style="font-weight: 700;" href="{{ url_for('public.event_detail', slug=top_alert.slug) }}">Read evidence card →</a>
+      </div>
+    {% endif %}
+
+    <div class="posture-health-bar" aria-label="Collector health summary">
+      <strong class="small">Collection Health</strong>
+      <div class="posture-health-items">
+        <span class="health-stat"><span class="health-dot health-dot-current"></span>{{ collection_health.current }} current</span>
+        <span class="health-stat"><span class="health-dot health-dot-overdue"></span>{{ collection_health.overdue }} overdue</span>
+        <span class="health-stat"><span class="health-dot health-dot-failing"></span>{{ collection_health.failing }} failing</span>
+        <span class="health-stat"><span class="health-dot health-dot-awaiting"></span>{{ collection_health.awaiting }} awaiting</span>
+      </div>
+    </div>
+
+    <div class="posture-ladder-bar" role="list" aria-label="Signal levels 0 to 2">
+      {% for lvl in signal_levels %}
+        {% set is_curr = (lvl.code == overall_signal.code and overall_signal.badge != 'awaiting') %}
+        <div class="posture-ladder-step step-{{ lvl.badge }} {% if is_curr %}is-active{% endif %}"
+             role="listitem" {% if is_curr %}aria-current="step"{% endif %}>
+          <div class="posture-ladder-top">
+            <span class="posture-ladder-code">{{ level_icon(lvl.code, 15) }} {{ lvl.code }}</span>
+            {% if is_curr %}<span class="posture-active-pill">Current</span>{% endif %}
+          </div>
+          <div class="posture-ladder-name">{{ lvl.name }}</div>
+        </div>
+      {% endfor %}
+    </div>
+
+    <div class="posture-kpi-bar" aria-label="Live monitoring summary metrics">
+      <div class="posture-kpi-item">
+        <div class="posture-kpi-label">Monitored Authorities</div>
+        <div class="posture-kpi-val">{{ total_sources }}</div>
+        <div class="posture-kpi-sub">Enabled public endpoints</div>
+      </div>
+      <div class="posture-kpi-item">
+        <div class="posture-kpi-label">Feeds Active</div>
+        <div class="posture-kpi-val">{{ active_feeds_count }}</div>
+        <div class="posture-kpi-sub">Independent cryptographic layers</div>
+      </div>
+      <div class="posture-kpi-item">
+        <div class="posture-kpi-label">Clusters Escalated</div>
+        <div class="posture-kpi-val">{{ escalated_clusters }} / {{ total_clusters }}</div>
+      </div>
+      <div class="posture-kpi-item">
+        <div class="posture-kpi-label">Total Checks &amp; Last Ping</div>
+        <div class="posture-kpi-val">{{ total_checks }}</div>
+        <div class="posture-kpi-sub">
+          {% if last_ping_at %}{{ last_ping_at | ago }} · {{ last_ping_at | utc }}{% else %}Awaiting collector run{% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Compact How-It-Works Strip -->
+  <div class="how-strip" aria-label="How monitoring works">
+    <div class="how-strip-row">
+      <p class="how-strip-text">
+        <strong>How this crypto canary works</strong> Scheduled collectors check public OIDC JWKS, WebPKI, TLS 1.3, SSH, and DNSSEC endpoints and record the results. We identify keys by their <span class="mono">RFC 7638</span> thumbprints. Humans review changes before publishing Event Cards.
+      </p>
+      <div class="how-strip-links">
+        <a href="{{ url_for('public.methodology') }}#crypto-family-matrix">Crypto Family Matrix →</a>
+        <a href="{{ url_for('public.methodology') }}">Full Methodology →</a>
+      </div>
+    </div>
+    <details class="how-details">
+      <summary>Signal levels and baseline history</summary>
+      <div class="how-details-body">
+        Structural shifts can earn a signal from the first observed change. Cadence takes longer to establish, so newly monitored sources display <strong>Building baseline</strong>. Public disclosures that establish a compromise receive a <strong>Confirmed compromise</strong> notice.
+      </div>
+    </details>
+  </div>
+</section>
+
+<!-- Live Apache ECharts 5.6.0 Visualisations (Backed by /api/charts.json) -->
+<section class="live-charts-section" id="live-charts-root"
+         data-charts-url="{{ url_for('public.api_charts') }}"
+         aria-label="Live cryptographic telemetry charts">
+  <div class="live-charts-head">
+    <div>
+      <span class="live-charts-kicker">Live Telemetry</span>
+      <h2>Public Cryptographic Posture &amp; Key Evidence</h2>
+    </div>
+    <span class="mono small muted" id="live-charts-updated">Loading live telemetry from /api/charts.json…</span>
+  </div>
+
+  <noscript>
+    <p class="small muted">JavaScript is disabled, so interactive charts are hidden, and the complete server-rendered status cards and ping log appear below.</p>
+  </noscript>
+
+  <div class="live-charts-grid">
+    <!-- Fig 01: Change timeline by independent operator -->
+    <article class="live-chart-card span-full" id="change-timeline">
+      <div class="live-chart-head">
+        <div>
+          <span class="live-chart-fig">Fig 01 · Change Timeline</span>
+          <h3>Did Independent Operators Move Together?</h3>
+        </div>
+        <div class="live-chart-actions" role="group" aria-label="Timeline range">
+          <button type="button" class="live-pill-btn" data-timeline-range="72h" aria-pressed="false">72h</button>
+          <button type="button" class="live-pill-btn is-active" data-timeline-range="14d" aria-pressed="true">14d</button>
+          <button type="button" class="live-pill-btn" data-timeline-range="90d" aria-pressed="false">90d</button>
+        </div>
+      </div>
+      <p class="live-chart-desc">
+        One row per monitored source, grouped by feed, with its operator beside the name. Sources that share an operator or infrastructure are bracketed and count as one operator, so matching marks on unbracketed rows are separate decisions. Select a mark to open its evidence.
+      </p>
+      <div class="change-timeline-filter" id="filter-change-timeline" hidden>
+        <button type="button" class="live-pill-btn" id="toggle-change-timeline" data-timeline-all aria-pressed="false">Show all sources</button>
+        <span id="note-change-timeline"></span>
+      </div>
+      <p class="visually-hidden" id="summary-change-timeline" aria-live="polite">Loading the change timeline.</p>
+      <div class="change-timeline-scroll" tabindex="0" role="region" aria-label="Scrollable change timeline" aria-describedby="summary-change-timeline">
+        <div class="change-timeline-body" id="body-change-timeline" hidden>
+          <div class="change-timeline-labels" id="labels-change-timeline"></div>
+          <div id="chart-change-timeline" class="change-timeline-canvas" aria-hidden="true"></div>
+        </div>
+        <div id="empty-change-timeline" class="live-empty-state">Loading check history…</div>
+      </div>
+      <ul class="change-timeline-legend" id="legend-change-timeline" hidden>
+        <li><span class="ct-key ct-key-change"></span>Confirmed change</li>
+        <li><span class="ct-key ct-key-notable"></span>Published event · notable</li>
+        <li><span class="ct-key ct-key-major"></span>Published event · major</li>
+        <li><span class="ct-key ct-key-announced"></span>Announced in advance</li>
+        <li><span class="ct-key ct-key-gap"></span>No successful check</li>
+        <li><span class="ct-key ct-key-untracked"></span>Not yet monitored</li>
+        <li><span class="ct-key ct-key-window"></span>72h corroboration window</li>
+        <li><span class="ct-key ct-key-shared"></span>×n: shares an operator or infrastructure with other sources</li>
+      </ul>
+      <div class="live-chart-foot">
+        <span id="foot-change-timeline">Loading archived checks…</span>
+        <span class="mono"><a href="{{ url_for('public.checks_log', outcome='ok_changed') }}">View as table →</a></span>
+      </div>
+    </article>
+
+    <!-- Fig 02: Monitored sources and operator comparison -->
+    <article class="live-chart-card span-full">
+      <div class="live-chart-head">
+        <div>
+          <span class="live-chart-fig">Fig 02 · Live Posture</span>
+          <h3>Monitored Sources by Cryptographic Layer</h3>
+        </div>
+      </div>
+      <p class="live-chart-desc">
+        Select a source to see its snapshots and check history.
+        {% if dnssec_findings %}<a href="#dnssec-strength-findings">See DNSSEC keys below the strength benchmark</a>.{% endif %}
+      </p>
+      <div class="posture-matrix" id="posture-matrix" hidden>
+        <div class="live-chart-actions">
+          <label for="posture-matrix-view" class="small">Show</label>
+          <select id="posture-matrix-view" class="live-chart-select">
+            <option value="signals">Change signals</option>
+            <option value="strength">Classical strength</option>
+          </select>
+          <button type="button" class="live-png-btn" data-download-chart="posture" data-download-name="posture-matrix">Download PNG (2x)</button>
+        </div>
+        <p class="live-chart-desc">A dash marks a combination we don’t monitor. An ellipsis marks a monitored source awaiting its first check.</p>
+        <div class="posture-matrix-scroll" tabindex="0" role="region" aria-label="Scrollable operator comparison">
+          <div id="chart-live-posture" class="live-chart-canvas height-matrix"></div>
+        </div>
+        <div id="inspect-live-posture" class="live-inspect-strip">
+          <span class="muted">Hover or click a monitored cell to see its latest result.</span>
+        </div>
+        <div class="live-chart-foot">
+          <span id="foot-live-posture"></span>
+          <span class="mono" id="legend-live-posture">0 Normal · 1 Notable shift · 2 Major shift</span>
+        </div>
+      </div>
+      <div id="posture-source-groups">
+        {% set short_health = {'awaiting': 'Awaiting', 'overdue': 'Overdue', 'failing': 'Failed'} %}
+        {% for feed, items in posture_groups.items() if items %}
+          <div class="posture-source-row" data-posture-feed="{{ feed }}">
+            <h4>{{ 'Secure Connections (TLS & SSH)' if feed == 'secure-connections' else feed_labels.get(feed, feed | replace('-', ' ') | title) }}</h4>
+            <ul>
+              {% for item in items %}
+                {% set show_signal = item.signal.code in ('1', '2') or (item.signal.code is not none and item.collection_status == 'current') %}
+                <li data-sector="{{ item.profile.sector }}" data-region="{{ item.profile.region }}" data-roles="{{ item.profile.roles | join(',') }}">
+                  <a href="{{ url_for('public.source_detail', slug=item.source.slug) }}">
+                    {{ item.source.name }}
+                    {% if show_signal %}
+                      <span class="badge badge-{{ item.signal.badge }}" title="{{ item.signal.name }}" aria-label="{{ item.status_label }}">{{ item.signal.code }}</span>
+                    {% endif %}
+                    {% if item.collection_status != 'current' %}
+                      <span class="badge badge-coverage-{{ item.collection_status }}" title="{{ item.collection_label }}">{{ short_health[item.collection_status] }}</span>
+                    {% endif %}
+                  </a>
+                </li>
+              {% endfor %}
+            </ul>
+          </div>
+        {% endfor %}
+      </div>
+      <p class="small muted" id="posture-source-empty" {% if summaries %}hidden{% endif %}>No monitored sources match the current filters.</p>
+      {% if dnssec_findings %}
+      <div class="strength-findings" id="dnssec-strength-findings">
+        <h4>DNSSEC below the NIST strength benchmark</h4>
+        <ul>
+          {% for finding in dnssec_findings %}
+          <li>
+            <a href="{{ url_for('public.source_detail', slug=finding.source.slug) }}">{{ finding.source.name }}</a>
+            <strong>{{ finding.score.algorithms | join(', ') }} · {{ finding.score.bits }}-bit tier</strong>
+            <span class="small muted">{% if finding.verified %}Verified signing{% else %}Published key{% endif %} · {{ finding.collection_label }}</span>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+    </article>
+
+    <article class="live-chart-card span-full" id="rotation-cadence">
+      <div class="live-chart-head">
+        <div>
+          <span class="live-chart-fig">Fig 03 · Signing-Key Rotation Cadence</span>
+          <h3>Are Sign-In Providers Rotating Faster?</h3>
+        </div>
+      </div>
+      <p class="live-chart-desc">
+        We measure the time between first sightings of new signing keys. Keys introduced together count as one change. A steady cadence gives us a baseline for spotting unusually quick changes.
+        <a href="{{ url_for('public.methodology') }}#rotation-cadence-method">How cadence is measured</a>
+      </p>
+      {% if not baseline.established %}
+      <p class="live-chart-note" id="rotation-baseline-note">
+        Still establishing a baseline. {{ baseline.mature }} of {{ baseline.total }} monitored sources have enough history, so comparisons with a usual pace are withheld until more checks accumulate.
+      </p>
+      {% endif %}
+      <div class="rotation-charts">
+        <section>
+          <h4>Latest comparable interval by provider</h4>
+          <div id="chart-live-rotation-interval" class="live-chart-canvas height-compact" role="img" aria-label="Latest comparable interval between signing-key introductions for each provider"></div>
+        </section>
+        <section>
+          <h4>Speed compared with each provider’s usual pace</h4>
+          <p class="live-chart-desc">Above 1× means faster than usual.</p>
+          <div id="chart-live-rotation-trend" class="live-chart-canvas height-compact" role="img" aria-label="Signing-key rotation speed relative to each provider’s historical median"></div>
+        </section>
+      </div>
+      <p id="foot-live-rotation" class="small muted" aria-live="polite">Loading archived checks…</p>
+      <details class="posture-matrix-details" id="rotation-provider-coverage" hidden>
+        <summary>Observed introductions by provider</summary>
+        <ul id="rotation-provider-list" class="rotation-provider-list"></ul>
+      </details>
+    </article>
+
+    <!-- Fig 04: Post-quantum key exchange per endpoint from archived checks -->
+    <article class="live-chart-card span-full" id="card-live-algorithms">
+      <div class="live-chart-head">
+        <div>
+          <span class="live-chart-fig">Fig 04 · Post-Quantum Key Exchange</span>
+          <h3>Post-Quantum Key Exchange Over Time</h3>
+        </div>
+        <div class="live-chart-actions">
+          <button type="button" class="live-pill-btn is-active" data-kex-window="hourly" aria-pressed="true">48h</button>
+          <button type="button" class="live-pill-btn" data-kex-window="daily" aria-pressed="false">30d</button>
+          <button type="button" class="live-png-btn" data-download-chart="algorithms" data-download-name="post-quantum-history">Download PNG (2x)</button>
+        </div>
+      </div>
+      <p class="live-chart-desc">
+        One row per endpoint, drawn from its latest check in each interval. TLS shows what the probe negotiated. SSH shows what the server offered. A full block is a post-quantum hybrid exchange and a thin bar is classical only. A blank cell means no check ran. A dashed outline means the check failed or could not measure the key exchange.
+      </p>
+      <p class="visually-hidden" id="summary-live-algorithms" aria-live="polite">Loading the key exchange history.</p>
+      <div class="posture-matrix-scroll" tabindex="0" role="region" aria-label="Scrollable post-quantum key exchange history" aria-describedby="summary-live-algorithms">
+        <div id="chart-live-algorithms" class="live-chart-canvas height-compact kex-canvas" role="img" aria-label="Post-quantum key exchange state of each TLS and SSH endpoint per interval"></div>
+      </div>
+      <ul class="change-timeline-legend">
+        <li><span class="ct-key kex-key-hybrid"></span>Post-quantum hybrid</li>
+        <li><span class="ct-key kex-key-classical"></span>Classical only</li>
+        <li><span class="ct-key kex-key-unmeasured"></span>Not measured</li>
+      </ul>
+      <div class="live-chart-foot">
+        <span id="foot-live-algorithms">Loading check history…</span>
+        <span class="mono"><a href="{{ url_for('public.methodology') }}#crypto-family-matrix">Read Crypto Family Matrix →</a></span>
+      </div>
+      <details class="posture-matrix-details" id="latest-key-families" hidden>
+        <summary>Latest observed key families</summary>
+        <ul id="latest-key-family-list" class="posture-key-families"></ul>
+      </details>
+    </article>
+
+    <article class="live-chart-card span-full" id="algorithm-mix">
+      <div class="live-chart-head">
+        <div>
+          <span class="live-chart-fig">Fig 05 · Algorithm Mix</span>
+          <h3>Cryptographic Family &amp; Key-Size Mix</h3>
+        </div>
+        <div class="live-chart-actions">
+          <label for="algorithm-mix-view" class="small">Measurement</label>
+          <select id="algorithm-mix-view" class="live-chart-select" disabled></select>
+          <button type="button" class="live-png-btn" data-download-chart="algorithmMix" data-download-name="algorithm-mix" disabled>Download PNG (2x)</button>
+        </div>
+      </div>
+      <p class="live-chart-desc">
+        Each measured endpoint contributes one share at its last check of the day, divided across its bands. The signing-key view uses published sign-in and DNSSEC keys and TLS leaf certificate keys. An endpoint needs archived RSA sizes to enter that view. Hover over a date to see how many endpoints were measured.
+      </p>
+      <div id="chart-live-algorithm-mix" class="live-chart-canvas height-compact" role="img" aria-label="Stacked daily shares of observed algorithm families"></div>
+      <div class="live-chart-foot">
+        <span id="foot-live-algorithm-mix">Loading archived checks…</span>
+      </div>
+    </article>
+  </div>
+</section>
+
+<section class="authority-filters" id="authority-filter-bar"
+         data-total-sources="{{ total_sources }}"
+         data-server-filtered="{{ '1' if (active_filters.sector or active_filters.region or active_filters.role) else '0' }}"
+         data-active-sector="{{ active_filters.sector }}"
+         data-active-region="{{ active_filters.region }}"
+         data-active-role="{{ active_filters.role }}"
+         aria-label="Filter monitored authorities">
+  <div style="display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:8px;">
+    <strong class="small" id="authority-filter-count" aria-live="polite">Showing {{ summaries | length }} of {{ total_sources }} live authorities</strong>
+    <a class="small" id="authority-filter-clear"
+       href="{{ url_for('public.index') }}"
+       {% if not (active_filters.sector or active_filters.region or active_filters.role) %}hidden{% endif %}>Clear all filters</a>
+    <span class="small muted" id="authority-filter-yaml-hint"
+      {% if active_filters.sector or active_filters.region or active_filters.role %}hidden{% endif %}>Defined in <span class="mono">content/sources.yaml</span></span>
+  </div>
+
+  <div class="filter-row">
+    <span class="filter-label">Sector</span>
+    <a class="filter-pill {% if not active_filters.sector %}is-active{% endif %}"
+       data-filter-dim="sector" data-filter-val=""
+       href="{{ url_for('public.index', region=active_filters.region or None, role=active_filters.role or None) }}">All</a>
+    {% for val, label in taxonomy_filters.sector %}
+      <a class="filter-pill {% if active_filters.sector == val %}is-active{% endif %}"
+         data-filter-dim="sector" data-filter-val="{{ val }}"
+         href="{{ url_for('public.index', sector=val, region=active_filters.region or None, role=active_filters.role or None) }}">{{ label }}</a>
+    {% endfor %}
+  </div>
+
+  <div class="filter-row">
+    <span class="filter-label">Region</span>
+    <a class="filter-pill {% if not active_filters.region %}is-active{% endif %}"
+       data-filter-dim="region" data-filter-val=""
+       href="{{ url_for('public.index', sector=active_filters.sector or None, role=active_filters.role or None) }}">All</a>
+    {% for val, label in taxonomy_filters.region %}
+      <a class="filter-pill {% if active_filters.region == val %}is-active{% endif %}"
+         data-filter-dim="region" data-filter-val="{{ val }}"
+         href="{{ url_for('public.index', sector=active_filters.sector or None, region=val, role=active_filters.role or None) }}">{{ label }}</a>
+    {% endfor %}
+  </div>
+
+  <div class="filter-row">
+    <span class="filter-label">Role</span>
+    <a class="filter-pill {% if not active_filters.role %}is-active{% endif %}"
+       data-filter-dim="role" data-filter-val=""
+       href="{{ url_for('public.index', sector=active_filters.sector or None, region=active_filters.region or None) }}">All</a>
+    {% for val, label in taxonomy_filters.role %}
+      <a class="filter-pill {% if active_filters.role == val %}is-active{% endif %}"
+         data-filter-dim="role" data-filter-val="{{ val }}"
+         href="{{ url_for('public.index', sector=active_filters.sector or None, region=active_filters.region or None, role=val) }}">{{ label }}</a>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="section card" id="authority-filter-empty" {% if grouped_summaries %}hidden{% endif %}>
+  <p style="margin: 0;">
+    <strong>No live authorities match this filter combination yet.</strong>
+    <a href="{{ url_for('public.index') }}" data-reset-filters>Reset filters</a>, or inspect
+    {% if repo_url %}<a href="{{ repo_url }}" rel="noopener noreferrer"><span class="mono">content/sources.yaml</span></a>{% else %}<span class="mono">content/sources.yaml</span>{% endif %}
+    to see upcoming geopolitical, sovereign and research additions.
+  </p>
+</section>
+
+<div id="authority-list">
+{% for group in grouped_summaries %}
+<section class="section" data-feed-group="{{ group.key }}">
+  <div class="section-head">
+    <h2>{{ group.title }}</h2>
+    <span class="small muted">{{ group.desc }}</span>
+  </div>
+
+  {% for item in group.sources %}
+  <article class="source-card"
+           data-sector="{{ item.profile.sector }}"
+           data-region="{{ item.profile.region }}"
+           data-roles="{{ item.profile.roles | join(',') }}">
+    <div class="source-card-top">
+      <div>
+        <div class="event-meta" style="margin-bottom: 4px;">
+          {{ source_badges(item) }}
+          {% if item.profile.is_control %}
+            <span class="badge badge-control" title="Excluded from cross-operator corroboration">Self-Check Control</span>
+          {% endif %}
+          <span class="small" style="color: var(--ink); font-weight: 500;">{{ item.stability_label }}</span>
+          <span class="mono">{{ item.source.operator }}</span>
+          <span class="mono muted">
+            {% if item.baseline_mature %}
+              cadence baseline established ({{ item.history_days }}d)
+            {% else %}
+              cadence history: {{ item.history_days }}/{{ item.source.baseline_days_required }}d
+            {% endif %}
+          </span>
+        </div>
+        <h3 style="margin-bottom: 4px;">
+          <a href="{{ url_for('public.source_detail', slug=item.source.slug) }}">{{ item.source.name }}</a>
+        </h3>
+        <div style="display:flex; gap:5px; flex-wrap:wrap; margin-bottom:6px;">
+          <span class="tag-chip">{{ item.profile.sector }}</span>
+          <span class="tag-chip">{{ item.profile.region }}</span>
+          {% for role in item.profile.roles %}
+            <span class="tag-chip">{{ role }}</span>
+          {% endfor %}
+        </div>
+        <p class="small" style="margin: 0;">{{ item.profile.what_it_means }}</p>
+      </div>
+      <div class="small" style="text-align: right;">
+        <a class="btn btn-secondary" href="{{ url_for('public.source_detail', slug=item.source.slug) }}">Inspect &amp; log →</a>
+      </div>
+    </div>
+
+    <div class="source-metrics">
+      <div>
+        <div class="muted small">{{ item.metric_label }}</div>
+        {% if item.source.kind == 'oidc_jwks' and item.key_previews %}
+          {% set popover_id = 'keys-' ~ item.source.slug %}
+          <button type="button" class="key-popover-trigger" popovertarget="{{ popover_id }}" aria-haspopup="dialog">
+            <strong class="mono">{{ item.metric_value }}</strong>
+            {% if item.metric_detail %}
+              <span class="mono small muted">({{ item.metric_detail }})</span>
+            {% endif %}
+            <span class="key-popover-hint">Inspect keys</span>
+          </button>
+          {{ key_popover(popover_id, item.source.name ~ ' public signing keys', item.key_previews,
+                         item.latest_ok.snapshot if item.latest_ok else none, item.source.slug) }}
+        {% else %}
+          <div>
+            <strong class="mono">{{ item.metric_value }}</strong>
+            {% if item.metric_detail %}
+              <span class="mono small muted">({{ item.metric_detail }})</span>
+            {% endif %}
+          </div>
+        {% endif %}
+      </div>
+      <div>
+        <div class="muted small">Last Check</div>
+        <div class="mono small">
+          {% if item.latest_run %}
+            <a href="{{ url_for('public.check_detail', run_id=item.latest_run.id) }}">{{ item.latest_run.checked_at | ago }}</a>
+            {% if item.latest_run.http_status %}· HTTP {{ item.latest_run.http_status }}{% endif %}
+            · {{ item.latest_run.latency_ms if item.latest_run.latency_ms is not none else '—' }}ms
+          {% else %}
+            not yet checked
+          {% endif %}
+        </div>
+      </div>
+      <div>
+        <div class="muted small">Recent Pings ({{ item.total_checks }} total)</div>
+        <div class="ping-strip" aria-label="Recent check outcomes">
+          {% for r in item.recent_runs %}
+            {% set tick_cls = 'ping-error' if r.outcome == 'error' else ('ping-changed' if r.outcome == 'ok_changed' else 'ping-ok') %}
+            <a class="ping-tick {{ tick_cls }}"
+               href="{{ url_for('public.check_detail', run_id=r.id) }}"
+               title="#{{ r.id }} · {{ r.checked_at | utc }} · {{ r.outcome }} (HTTP {{ r.http_status or 'tcp' }})"></a>
+          {% else %}
+            <span class="small muted">—</span>
+          {% endfor %}
+        </div>
+      </div>
+      <div>
+        <div class="muted small">Raw Evidence</div>
+        <div class="mono small">
+          {% if item.latest_ok and item.latest_ok.snapshot %}
+            <a href="{{ url_for('public.snapshot_detail', sha256_prefix=item.latest_ok.snapshot.sha256[:16]) }}">{{ item.latest_ok.snapshot.sha256[:12] }}</a>
+            · <a href="{{ url_for('public.snapshot_raw_json', sha256_prefix=item.latest_ok.snapshot.sha256[:16]) }}">.json</a>
+          {% else %}—{% endif %}
+        </div>
+      </div>
+    </div>
+
+    <details class="triggers">
+      <summary>What counts as a shift at {{ item.source.name }}?</summary>
+      <dl>
+        {% for level in signal_levels %}
+          <dt>{{ numbered_badge(level, 11) }}</dt>
+          <dd>{{ item.profile.triggers[level.code] }}</dd>
+        {% endfor %}
+      </dl>
+    </details>
+  </article>
+  {% endfor %}
+</section>
+{% endfor %}
+</div>
+
+<section class="section">
+  <div class="section-head">
+    <h2>Published Event Cards</h2>
+    <a class="small" href="{{ url_for('public.events_list') }}">All events →</a>
+  </div>
+
+  {% if published_events %}
+    {% for ev in published_events %}
+      <article class="event-card significance-{{ ev.significance }}">
+        <div class="event-meta">
+          {{ event_badge(ev.significance) }}
+          <span class="mono">{{ ev.observed_at | utc }}</span>
+          {% if ev.source %}
+            <a href="{{ url_for('public.source_detail', slug=ev.source.slug) }}">{{ ev.source.name }}</a>
+          {% endif %}
+        </div>
+        <h3><a href="{{ url_for('public.event_detail', slug=ev.slug) }}">{{ ev.title }}</a></h3>
+        <p>{{ ev.summary }}</p>
+        {% if ev.uncertainty_note %}
+          <div class="uncertainty-box">
+            <strong>What remains uncertain:</strong> {{ ev.uncertainty_note }}
+          </div>
+        {% endif %}
+      </article>
+    {% endfor %}
+  {% else %}
+    <div class="card">
+      <p style="margin: 0;">
+        <strong>No notable shifts published yet.</strong>
+        Every automated check is logged live in the
+        <a href="{{ url_for('public.checks_log') }}">public ping log</a>.
+        When a monitored authority changes, a draft record opens automatically for human verification before publication.
+      </p>
+    </div>
+  {% endif %}
+</section>
+
+<section class="section">
+  <div class="section-head">
+    <h2>Latest Transparent Ping Log</h2>
+    <a class="small" href="{{ url_for('public.checks_log') }}">Full ping log →</a>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Check</th>
+          <th>Time (UTC)</th>
+          <th>Source</th>
+          <th>Outcome</th>
+          <th>HTTP</th>
+          <th>Latency</th>
+          <th>Snapshot</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for run in recent_checks %}
+        <tr>
+          <td class="mono"><a href="{{ url_for('public.check_detail', run_id=run.id) }}">#{{ run.id }}</a></td>
+          <td class="mono small">{{ run.checked_at | utc_sec }}</td>
+          <td><a href="{{ url_for('public.source_detail', slug=run.source.slug) }}">{{ run.source.name }}</a></td>
+          <td><span class="badge badge-{{ run.outcome }}">{{ run.outcome }}</span></td>
+          <td class="mono">{{ run.http_status or '—' }}</td>
+          <td class="mono">{{ run.latency_ms if run.latency_ms is not none else '—' }}ms</td>
+          <td class="mono small">
+            {% if run.snapshot %}
+              <a href="{{ url_for('public.snapshot_detail', sha256_prefix=run.snapshot.sha256[:16]) }}">{{ run.snapshot.sha256[:12] }}</a>
+            {% elif run.error_message %}
+              <span class="muted">{{ run.error_message | check_error }}</span>
+            {% else %}
+              —
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="7" class="muted">No checks recorded yet. Run <code class="mono">flask collect --force</code> or start the collector service.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{% include "includes/live_charts.html" %}
+{% endblock %}

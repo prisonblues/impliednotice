@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Public Ping Log | {{ brand_name }}{% endblock %}
+
+{% block content %}
+<h1>Public Ping Log</h1>
+<p class="lead">
+  Every automated and manual check performed by {{ brand_name }}, including HTTP status codes,
+  caching headers, latency, errors and immutable raw evidence links.
+</p>
+
+<form method="get" class="filter-bar">
+  <select name="source" aria-label="Filter by source">
+    <option value="">All sources</option>
+    {% for s in sources %}
+      <option value="{{ s.slug }}" {% if selected_source == s.slug %}selected{% endif %}>{{ s.name }}</option>
+    {% endfor %}
+  </select>
+  <select name="outcome" aria-label="Filter by outcome">
+    <option value="">All outcomes</option>
+    {% for o in ['ok_baseline', 'ok_unchanged', 'ok_not_modified', 'ok_changed', 'error'] %}
+      <option value="{{ o }}" {% if selected_outcome == o %}selected{% endif %}>{{ o }}</option>
+    {% endfor %}
+  </select>
+  <button class="btn btn-secondary" type="submit">Filter</button>
+  {% if selected_source or selected_outcome %}
+    <a class="small" href="{{ url_for('public.checks_log') }}">Reset</a>
+  {% endif %}
+</form>
+
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Check</th>
+        <th>Time (UTC)</th>
+        <th>Source</th>
+        <th>Outcome</th>
+        <th>HTTP</th>
+        <th>Latency</th>
+        <th>Next Due</th>
+        <th>Snapshot / Error</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for run in checks_page.items %}
+      <tr>
+        <td class="mono"><a href="{{ url_for('public.check_detail', run_id=run.id) }}">#{{ run.id }}</a></td>
+        <td class="mono small">{{ run.checked_at | utc_sec }}</td>
+        <td><a href="{{ url_for('public.source_detail', slug=run.source.slug) }}">{{ run.source.name }}</a></td>
+        <td><span class="badge badge-{{ run.outcome }}">{{ run.outcome }}</span></td>
+        <td class="mono">{{ run.http_status or '—' }}</td>
+        <td class="mono">{{ run.latency_ms if run.latency_ms is not none else '—' }}ms</td>
+        <td class="mono small muted">{{ run.next_due_at | utc }}</td>
+        <td class="mono small">
+          {% if run.snapshot %}
+            <a href="{{ url_for('public.snapshot_detail', sha256_prefix=run.snapshot.sha256[:16]) }}">{{ run.snapshot.sha256[:12] }}</a>
+          {% elif run.error_message %}
+            <span class="muted">{{ run.error_message | check_error }}</span>
+          {% else %}—{% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" class="muted">No checks match this filter.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if checks_page.pages > 1 %}
+<div class="pagination">
+  {% if checks_page.has_prev %}
+    <a href="{{ url_for('public.checks_log', source=selected_source, outcome=selected_outcome, page=checks_page.prev_num) }}">← Newer</a>
+  {% endif %}
+  <span class="muted">Page {{ checks_page.page }} of {{ checks_page.pages }}</span>
+  {% if checks_page.has_next %}
+    <a href="{{ url_for('public.checks_log', source=selected_source, outcome=selected_outcome, page=checks_page.next_num) }}">Older →</a>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

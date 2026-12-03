@@ -1,0 +1,306 @@
+{% extends "base.html" %}
+{% from "includes/icons.html" import github_icon %}
+{% block title %}Authenticity &amp; Point-in-Time Proofs | {{ brand_name }}{% endblock %}
+{% block description %}Verify archive commitments and the available drand, RFC 3161 and OpenTimestamps receipts.{% endblock %}
+{% block og_title %}Authenticity &amp; Point-in-Time Proofs | {{ brand_name }}{% endblock %}
+{% block og_description %}Verify archived evidence against Merkle commitments and independent timestamp receipts.{% endblock %}
+{% block og_image %}{{ og_image_url('methodology') }}{% endblock %}
+
+{% block content %}
+<h1>Authenticity &amp; Point-in-Time Proofs</h1>
+<p class="lead">
+  {{ brand_name }} publishes a daily commitment to archived snapshot hashes.
+  The accompanying beacon and timestamp receipts let readers verify the bounds on when a
+  commitment was made and whether particular snapshot bytes were included.
+</p>
+
+<section class="section card" id="pit-bracket">
+  <h2>How the Daily Commitment Is Dated</h2>
+  <p>
+    Once per UTC day, new snapshots and the day&rsquo;s check log are ordered deterministically into an
+    <strong>RFC 6962-style domain-separated SHA-256 Merkle tree</strong>
+    (<span class="mono">0x00</span> leaf prefix, <span class="mono">0x01</span> internal-node prefix),
+    linked to the previous published commitment hash. Changing a historical batch breaks that link.
+  </p>
+  <p>
+    Each leaf in a <span class="mono">impliednotice-pit-v2</span> commitment is the SHA-256 of a
+    small canonical JSON entry (sorted keys, no whitespace). A snapshot entry binds the payload
+    digest to its source, kind and first-seen time. The check-log entry binds the digest of a
+    JSON Lines file listing every check in the window: its source, time, outcome, vantage, and the
+    digests of the raw bytes captured. The daily bundle names the fields bound into each leaf.
+    Earlier <span class="mono">impliednotice-pit-v1</span> commitments used the snapshot payload
+    digest directly as the leaf.
+  </p>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Bound</th>
+          <th>What it proves</th>
+          <th>Mechanism</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Not before <span class="mono">T₁</span></strong><br><span class="small muted">Freshness</span></td>
+          <td>The daily commitment digest could not have been pre-computed before time <span class="mono">T₁</span>.</td>
+          <td>
+            We fetch the latest public randomness pulse (round, randomness, BLS signature) from the
+            <strong>drand League of Entropy</strong> (<span class="mono">quicknet</span>), verify its
+            signature against the network&rsquo;s public key, and hash it
+            together with the day’s Merkle root and the previous day’s commitment to form
+            <span class="mono">commitment_sha256</span>.
+          </td>
+        </tr>
+        <tr>
+          <td><strong>Not after <span class="mono">T₂</span></strong><br><span class="small muted">Anti-backdating</span></td>
+          <td>The commitment, and every snapshot inside its Merkle tree, already existed no later than <span class="mono">T₂</span>.</td>
+          <td>
+            We immediately submit the 32-byte <span class="mono">commitment_sha256</span> to
+            independent timestamping services: each configured
+            <strong>RFC 3161 Trusted Timestamping Authority</strong>
+            (every one returns its own signed <span class="mono">.tsr</span> token) and the
+            <strong>OpenTimestamps</strong> Bitcoin calendar servers (returning an
+            <span class="mono">.ots</span> calendar receipt). Some hours later we ask the calendar
+            for the path from that receipt to a Bitcoin block header and store the upgraded proof.
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="small muted" style="margin-bottom: 0;">
+    A verified beacon dates the earliest possible time for the commitment digest, while a
+    verified timestamp establishes an upper bound. Check each receipt independently.
+    A batch can still be published when an external witness is unavailable. A receipt that
+    could not be obtained at the time is requested again later, so its time can be later than
+    the commitment. Each receipt carries its own time, and that time is the bound it proves.
+  </p>
+</section>
+
+<section class="section card" id="external-witnesses">
+  <h2>Independent External Sources &amp; Witnesses We Rely On</h2>
+  <p>
+    Every proof and cross-check above relies on third-party infrastructure operated independently of
+    {{ brand_name }}:
+  </p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>External Witness / Source</th>
+          <th>Role in Verification</th>
+          <th>Endpoint / Identifier</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>
+            <a href="https://drand.love/" rel="noopener noreferrer"><strong>drand League of Entropy</strong></a>
+          </td>
+          <td>Distributed threshold BLS randomness beacon providing unpredictable <span class="mono">T₁</span> freshness pulses.</td>
+          <td class="mono small">
+            <a href="https://api.drand.sh/{{ drand_chain_hash }}/info" rel="noopener noreferrer">quicknet · {{ drand_chain_hash[:16] }}…</a>
+            {% if drand_public_key %}<br>pinned public key <span title="{{ drand_public_key }}">{{ drand_public_key[:16] }}…</span>{% endif %}
+          </td>
+        </tr>
+        {% for tsa in tsa_authorities %}
+        <tr>
+          <td>
+            {% if tsa.home_url %}<a href="{{ tsa.home_url }}" rel="noopener noreferrer"><strong>RFC 3161 TSA ({{ tsa.name }})</strong></a>{% else %}<strong>RFC 3161 TSA ({{ tsa.name }})</strong>{% endif %}
+          </td>
+          <td>Issues signed ASN.1 <span class="mono">.tsr</span> timestamp tokens (<a href="https://www.rfc-editor.org/rfc/rfc3161" rel="noopener noreferrer">RFC 3161</a>) proving <span class="mono">commitment_sha256</span> existed at <span class="mono">≤ T₂</span>.</td>
+          <td class="mono small">
+            {{ tsa.url }}
+            {% if tsa.ca_url %}<br>CA certificate for <span class="mono">openssl ts -verify</span>: <a href="{{ tsa.ca_url }}" rel="noopener noreferrer">{{ tsa.ca_name }}</a>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+        <tr>
+          <td>
+            <a href="https://opentimestamps.org/" rel="noopener noreferrer"><strong>OpenTimestamps Calendars</strong></a>
+          </td>
+          <td>Aggregates digests into Merkle trees anchored to Bitcoin block headers (<span class="mono">.ots</span> proof files).</td>
+          <td class="mono small">{{ ots_urls | join(', ') }}</td>
+        </tr>
+        <tr>
+          <td>
+            <a href="https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-https/" rel="noopener noreferrer"><strong>Cloudflare DoH</strong></a>
+            &amp;
+            <a href="https://developers.google.com/speed/public-dns/docs/doh/json" rel="noopener noreferrer"><strong>Google Public DNS</strong></a>
+          </td>
+          <td>Transport for DNSSEC queries. Answers are validated against the pinned IANA root trust anchors, so neither resolver is trusted for authenticity; both must agree before a withdrawal is flagged.</td>
+          <td class="mono small">{{ primary_doh | replace('https://', '') }} · {{ secondary_doh | replace('https://', '') }}</td>
+        </tr>
+        <tr>
+          <td>
+            <a href="https://wiki.mozilla.org/CA/Included_Certificates" rel="noopener noreferrer"><strong>Public WebPKI</strong></a>
+            &amp;
+            <a href="https://certificate.transparency.dev/" rel="noopener noreferrer"><strong>CT Logs</strong></a>
+          </td>
+          <td>All HTTPS and TLS probes enforce strict public certificate and hostname verification against Mozilla/certifi roots; the presented certificate chain is archived as received.</td>
+          <td class="mono small">
+            <a href="https://www.rfc-editor.org/rfc/rfc5280" rel="noopener noreferrer">RFC 5280</a> · <a href="https://www.rfc-editor.org/rfc/rfc9162" rel="noopener noreferrer">CT</a>
+          </td>
+        </tr>
+        <tr>
+          <td>
+            <a href="https://www.iana.org/dnssec/files" rel="noopener noreferrer"><strong>Zone Operator DNSSEC Keys</strong></a>
+          </td>
+          <td>Each zone&rsquo;s <span class="mono">DNSKEY</span> set is validated against its parent&rsquo;s signed <span class="mono">DS</span> records, from the root trust anchors down to the monitored zone, using <span class="mono">dnspython</span>. The DNS responses are archived as received so the validation can be repeated.</td>
+          <td class="mono small">
+            <a href="https://www.rfc-editor.org/rfc/rfc4034" rel="noopener noreferrer">RFC 4034</a> · <a href="https://www.rfc-editor.org/rfc/rfc4035" rel="noopener noreferrer">RFC 4035</a>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="section card" id="what-is-and-is-not-proven">
+  <h2>What the Receipts Establish</h2>
+  <ul>
+    <li>
+      <strong>Snapshot existence and integrity.</strong> Verify the snapshot digest and its Merkle
+      inclusion, then check a timestamp against the commitment. This establishes that the included
+      bytes existed by <span class="mono">T₂</span>. The drand round dates the commitment itself.
+    </li>
+    <li>
+      <strong>Signed protocol evidence.</strong> DNSSEC captures can include the zone’s
+      <span class="mono">RRSIG</span> records and delegation checks. Recent TLS captures include
+      the CA-signed leaf certificate. These signatures can be checked separately from our timestamps.
+    </li>
+    <li>
+      <strong>Collector observations.</strong> The commitment fixes what the collector recorded
+      and when it was committed. That a given server sent those bytes rests on the collection
+      evidence: third-party signatures where the protocol provides them, and otherwise the
+      collector&rsquo;s own record. An unsigned document such as a JWKS cannot be proven to have come
+      from its operator by this archive alone.
+    </li>
+    <li>
+      <strong>Receipt checks we make.</strong> We verify the drand round&rsquo;s BLS signature
+      against the pinned quicknet public key before binding the pulse into a commitment, and we
+      discard a pulse that fails. The daily bundle records this as
+      <span class="mono">drand.verified</span>; commitments made before this check was added show
+      <span class="mono">false</span>. Before storing an RFC 3161 token we check that it covers
+      our commitment digest and echoes our request nonce. We do not verify a timestamp
+      authority&rsquo;s signature or the Bitcoin block behind an OpenTimestamps proof for you.
+      The commands below do, and you should not take our word for either.
+    </li>
+    <li>
+      <strong>Late receipts.</strong> A receipt that was unavailable when a commitment was made is
+      requested again later, and an authority added later is asked for older commitments too. Such
+      a token is dated after the commitment. The Bitcoin block in an upgraded OpenTimestamps proof
+      is also later than the calendar receipt, usually by a few hours.
+    </li>
+  </ul>
+</section>
+
+{% if repo_url %}
+<section class="section card" id="open-source">
+  <h2>Source Code</h2>
+  <p style="margin-bottom: 0;">
+    <a href="{{ repo_url }}" class="inline-icon-link mono" rel="noopener noreferrer">
+      {{ github_icon(16) }} <strong>{{ repo_url | replace('https://', '') }}</strong>
+    </a>
+  </p>
+</section>
+{% endif %}
+
+<section class="section card" id="live-anchors">
+  <div class="section-head">
+    <h2>Daily Point-in-Time Anchors</h2>
+    <span class="small muted">{{ total_anchors }} anchor(s) · {{ total_snapshots }} archived snapshot(s) · <a href="{{ url_for('public.api_anchors') }}" class="mono">/api/anchors.json</a></span>
+  </div>
+
+  {% if anchors %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>UTC Date</th>
+          <th>Snapshots</th>
+          <th>Merkle Root</th>
+          <th>drand Round (<span class="mono">T₁</span>)</th>
+          <th>RFC 3161 (<span class="mono">T₂</span>)</th>
+          <th>OpenTimestamps (<span class="mono">T₂</span>)</th>
+          <th>Proof Files</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for a in anchors %}
+        <tr>
+          <td class="mono"><strong>{{ a.anchor_date }}</strong></td>
+          <td class="mono">{{ a.snapshot_count }}</td>
+          <td class="mono small" title="{{ a.merkle_root }}">{{ a.merkle_root[:16] }}…</td>
+          <td class="mono small">
+            {% if a.drand_round and a.drand_chain_hash %}
+              <a href="https://api.drand.sh/{{ a.drand_chain_hash }}/public/{{ a.drand_round }}" rel="noopener noreferrer">#{{ a.drand_round }}</a>
+            {% elif a.drand_round %}
+              #{{ a.drand_round }}
+            {% else %}
+              <span class="muted">unavailable</span>
+            {% endif %}
+            {% if a.drand_round %}<br><span class="muted">{{ 'signature verified' if a.drand_verified else 'signature not checked' }}</span>{% endif %}
+          </td>
+          <td class="mono small">
+            {% for w in tsa_witnesses[a.anchor_date] %}
+              {% if w.tsr_url %}<a href="{{ w.tsr_url }}">{{ w.name }}</a>{% else %}{{ w.name }}{% endif %}: {{ w.status }}{% if not loop.last %}<br>{% endif %}
+            {% else %}
+              {{ a.tsa_status }}
+            {% endfor %}
+          </td>
+          <td class="mono small">{{ a.ots_status }}</td>
+          <td class="mono small">
+            <a href="{{ url_for('public.anchor_bundle_json', anchor_date=a.anchor_date) }}">JSON</a>
+            {% if a.tsa_token_b64 %}· <a href="{{ url_for('public.anchor_tsa_token', anchor_date=a.anchor_date) }}">.tsr</a>{% endif %}
+            {% if a.ots_proof_b64 %}· <a href="{{ url_for('public.anchor_ots_proof', anchor_date=a.anchor_date) }}">.ots</a>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted" style="margin-bottom: 0;">
+    No daily point-in-time anchor has been published yet. Anchors are generated automatically on
+    each UTC day once snapshots are archived (or on demand via <span class="mono">flask --app run anchor</span>).
+  </p>
+  {% endif %}
+
+  <details style="margin-top: 14px;">
+    <summary class="small" style="cursor: pointer; font-weight: 600;">How to check the timestamp receipts</summary>
+    <pre class="mono small" style="margin-top: 10px; overflow-x: auto;"># 1. Download the daily bundle and the OpenTimestamps proof
+curl -sO {{ base_url }}/anchors/YYYY-MM-DD.json
+curl -sO {{ base_url }}/anchors/YYYY-MM-DD.ots
+DIGEST=$(jq -r '.commitment_sha256' YYYY-MM-DD.json)
+
+# 2. List the RFC 3161 tokens: number, authority, token URL, CA certificate URL
+jq -r '.tsa.witnesses[] | select(.tsr_url) | "\(.index) \(.url) \(.tsr_url) \(.ca_url)"' YYYY-MM-DD.json
+
+# 3. For each token N, verify it against that authority's CA certificate and read its time
+curl -sO {{ base_url }}/anchors/YYYY-MM-DD.N.tsr
+curl -s CA_URL -o ca.pem
+openssl ts -verify -digest "$DIGEST" -in YYYY-MM-DD.N.tsr -CAfile ca.pem
+openssl ts -reply -in YYYY-MM-DD.N.tsr -text | grep 'Time stamp'
+
+# 4. Verify the OpenTimestamps proof against Bitcoin block headers (needs a Bitcoin node).
+#    "ots info" shows the block height. While the status above is "submitted" the proof is
+#    still a calendar receipt and "ots upgrade" fetches the rest once Bitcoin has confirmed it.
+ots info YYYY-MM-DD.ots
+ots verify -d "$DIGEST" YYYY-MM-DD.ots
+
+# 5. Compare the drand round with the beacon's own record. Checking the BLS signature
+#    yourself needs a BLS12-381 library and the public key from the /info document.
+jq '.drand' YYYY-MM-DD.json
+curl -s https://api.drand.sh/{{ drand_chain_hash }}/public/ROUND
+curl -s https://api.drand.sh/{{ drand_chain_hash }}/info
+
+# 6. Check a piece of raw evidence is in the day's check log (v2 commitments)
+LOG=$(jq -r '.leaves[] | select(.type == "checklog") | .sha256' YYYY-MM-DD.json)
+curl -s {{ base_url }}/evidence/$LOG -o checks.jsonl
+sha256sum checks.jsonl          # must equal $LOG
+grep EVIDENCE_SHA256 checks.jsonl</pre>
+  </details>
+</section>
+{% endblock %}

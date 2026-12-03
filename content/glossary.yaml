@@ -1,0 +1,818 @@
+# Cryptographic glossary backing /glossary and site-wide term popovers.
+#
+# Categories:
+#   protocol  - Network or identity protocol
+#   kex       - Key exchange / confidentiality agreement
+#   signature - Digital signature or asymmetric key algorithm
+#   cipher    - Symmetric encryption cipher
+#   hash      - Cryptographic hash, digest, or fingerprint
+#   trust     - Trust infrastructure, PKI, or compliance roadmap
+#   proof     - Point-in-time witness or attestation mechanism
+#   concept   - Core cryptographic idea, threat model, or observatory concept
+#
+# Design & Provenance Tags (optional, orthogonal to category):
+#   nums               - Nothing-Up-My-Sleeve / rigid constants (no opaque seed)
+#   opaque-seed        - Unexplained seed or externally supplied constants
+#   pqc                - Post-quantum (designed to resist Shor's algorithm)
+#   structured-lattice - Module-lattice algebra (fast, shares lattice family risk)
+#   hash-based         - Pure hash-based security (no lattice or ECC assumptions)
+#   classical          - Classical factoring/ECC math vulnerable to a future CRQC
+
+entries:
+  # --- Protocols ---
+  - slug: oidc
+    term: OIDC
+    aliases: ["OpenID Connect"]
+    expansion: OpenID Connect
+    category: protocol
+    short: >-
+      An identity layer built on OAuth 2.0 that lets apps verify who signed in using
+      cryptographically signed tokens from providers like Google, Apple, or Microsoft.
+    detail: >-
+      Identity providers publish a discovery document (/.well-known/openid-configuration) pointing
+      to their public signing keys (JWKS). Implied Notice polls both discovery metadata and JWKS
+      so unannounced key evictions, algorithm shifts, or missing rotations are captured in public history.
+    spec_label: OpenID Connect Core 1.0
+    spec_url: https://openid.net/specs/openid-connect-core-1_0.html
+
+  - slug: tls-1-3
+    term: TLS 1.3
+    aliases: ["TLSv1.3", "TLS"]
+    expansion: Transport Layer Security 1.3
+    category: protocol
+    short: >-
+      The modern encryption protocol behind HTTPS, protecting web traffic in transit with
+      forward-secret key exchange and authenticated encryption.
+    detail: >-
+      TLS 1.3 is where post-quantum hybrid key exchange (such as X25519MLKEM768) is rolling out
+      first because encrypted traffic can be recorded today and decrypted later. Implied Notice
+      probes endpoints with a pinned ClientHello group list so negotiated shifts reflect server
+      behaviour rather than local library upgrades.
+    spec_label: RFC 8446
+    spec_url: https://www.rfc-editor.org/rfc/rfc8446
+
+  - slug: ssh
+    term: SSH
+    aliases: ["SSH-2.0"]
+    expansion: Secure Shell
+    category: protocol
+    short: >-
+      An encrypted remote-login and Git transport protocol whose initial handshake advertises
+      the server's supported key-exchange, host-key, and cipher algorithms in plaintext.
+    detail: >-
+      Because SSH servers advertise their full ordered preference lists during the unauthenticated
+      KEXINIT handshake, Implied Notice can observe post-quantum KEX adoption, rollbacks, cipher
+      drops, and host-key rotations directly without needing credentials.
+    spec_label: RFC 4253
+    spec_url: https://www.rfc-editor.org/rfc/rfc4253
+
+  - slug: dnssec
+    term: DNSSEC
+    expansion: Domain Name System Security Extensions
+    category: protocol
+    short: >-
+      Cryptographic signatures layered onto DNS so resolvers can verify that domain records were
+      not forged or tampered with in transit.
+    detail: >-
+      Root and sovereign top-level domains (.gov, .gov.uk, .mil, .uk, .eu, and others) sign their
+      zone keys and delegations publicly. Implied Notice checks published DNSKEY/DS records, verifies
+      RRSIG signatures directly, and cross-checks material removals across two independent DoH resolvers.
+    spec_label: RFC 4035
+    spec_url: https://www.rfc-editor.org/rfc/rfc4035
+
+  - slug: doh
+    term: DoH
+    aliases: ["DNS-over-HTTPS"]
+    expansion: DNS over HTTPS
+    category: protocol
+    short: >-
+      Sending DNS queries and responses over encrypted HTTPS instead of unencrypted UDP port 53.
+    detail: >-
+      Implied Notice queries Cloudflare DoH with DNSSEC records enabled (do=true) and cross-checks
+      material DNSSEC removals or strips against Google Public DNS over HTTPS before drafting an alert.
+    spec_label: RFC 8484
+    spec_url: https://www.rfc-editor.org/rfc/rfc8484
+
+  - slug: acme
+    term: ACME
+    expansion: Automatic Certificate Management Environment
+    category: protocol
+    short: >-
+      The automated protocol used by Let's Encrypt and other certificate authorities to validate
+      domains and issue HTTPS certificates.
+    detail: >-
+      ACME directory endpoints publish supported certificate profiles (such as classic, tlsserver,
+      and shortlived). Watching profile additions or abrupt withdrawals reveals shifts in certificate
+      lifetimes and issuance posture across the WebPKI.
+    spec_label: RFC 8555
+    spec_url: https://www.rfc-editor.org/rfc/rfc8555
+
+  # --- Key Exchange ---
+  - slug: ml-kem
+    term: ML-KEM
+    aliases: ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "mlkem768x25519-sha256", "ML-KEM-768"]
+    expansion: Module-Lattice-Based Key-Encapsulation Mechanism (FIPS 203)
+    category: kex
+    tags: [pqc, structured-lattice, nums]
+    short: >-
+      NIST's standardised post-quantum key-exchange algorithm (formerly Kyber), widely deployed
+      as a hybrid alongside X25519 in TLS 1.3 and SSH.
+    detail: >-
+      Hybrid ML-KEM protects today's encrypted sessions against future quantum decryption while
+      retaining classical X25519 security. Its public matrices are expanded deterministically via
+      SHAKE (no hidden magic number), though it relies on structured module lattices. An abrupt,
+      unannounced rollback of ML-KEM across independent operators is one of the highest-signal
+      events Implied Notice watches for.
+    spec_label: NIST FIPS 203
+    spec_url: https://csrc.nist.gov/pubs/fips/203/final
+
+  - slug: sntrup761
+    term: sntrup761
+    aliases: ["sntrup761x25519-sha512@openssh.com"]
+    expansion: Streamlined NTRU Prime 761
+    category: kex
+    tags: [pqc, nums]
+    short: >-
+      A non-NIST post-quantum lattice key-exchange scheme designed for rigid simplicity and
+      adopted by OpenSSH alongside X25519 before ML-KEM was standardised.
+    detail: >-
+      Streamlined NTRU Prime deliberately removes extra ring structure (such as Galois symmetries
+      present in cyclotomic rings) and avoids arbitrary parameter choices. Tracking both ML-KEM
+      and sntrup761 in SSH KEXINIT shows whether an operator is migrating smoothly to FIPS 203
+      ML-KEM or retreating from one lattice family to another.
+    spec_label: OpenSSH PQ KEX Notes
+    spec_url: https://www.openssh.com/pq.html
+
+  - slug: x25519
+    term: X25519
+    aliases: ["curve25519-sha256"]
+    expansion: Elliptic-Curve Diffie-Hellman over Curve25519
+    category: kex
+    tags: [nums, classical]
+    short: >-
+      The dominant classical elliptic-curve key-exchange algorithm in TLS 1.3 and SSH, built
+      with rigid nothing-up-my-sleeve constants and constant-time resistance to side-channels.
+    detail: >-
+      Curve25519 uses the prime 2^255 − 19 and the smallest safe Montgomery constant (486662),
+      leaving no unexplained seed. Its adoption surged after 2013 as an alternative to NIST
+      curves. It offers ~128 bits of classical security but is vulnerable to a future quantum
+      computer, so modern edges pair it with ML-KEM (X25519MLKEM768).
+    spec_label: RFC 7748
+    spec_url: https://www.rfc-editor.org/rfc/rfc7748
+
+  - slug: ecdhe
+    term: ECDHE
+    expansion: Ephemeral Elliptic-Curve Diffie-Hellman
+    category: kex
+    tags: [classical]
+    short: >-
+      A key-exchange method that generates fresh temporary elliptic-curve keys per connection,
+      providing forward secrecy if a server's long-term key is later compromised.
+    detail: >-
+      In TLS 1.3, every handshake is ephemeral by default. Curve provenance depends on the group
+      negotiated (e.g. rigid X25519 vs opaque-seed NIST P-256). Moving from classical ECDHE alone
+      to hybrid PQ+ECDHE is the primary confidentiality transition tracked in FIG 04.
+    spec_label: RFC 8446
+    spec_url: https://www.rfc-editor.org/rfc/rfc8446
+
+  - slug: kexinit
+    term: KEXINIT
+    aliases: ["SSH_MSG_KEXINIT"]
+    expansion: SSH Key Exchange Initialization Message
+    category: kex
+    short: >-
+      The first binary packet an SSH server sends after the version banner, listing its supported
+      key-exchange, host-key, cipher, and MAC algorithms in preference order.
+    detail: >-
+      Implied Notice parses SSH_MSG_KEXINIT directly in pure Python, archives the deterministic
+      post-cookie wire bytes, and completes a lightweight Curve25519 step to capture the server's
+      actual host key fingerprint and bit length.
+    spec_label: RFC 4253 §7.1
+    spec_url: https://www.rfc-editor.org/rfc/rfc4253#section-7.1
+
+  - slug: hndl
+    term: HNDL
+    aliases: ["Harvest-Now-Decrypt-Later"]
+    expansion: Harvest Now, Decrypt Later
+    category: concept
+    short: >-
+      The threat model where encrypted network traffic is recorded today and stored until a
+      future quantum computer or cryptanalytic breakthrough can decrypt it.
+    detail: >-
+      HNDL explains why key exchange (TLS 1.3 and SSH) migrates to post-quantum algorithms years
+      ahead of digital signatures: confidentiality can be broken retroactively, whereas a signature
+      verified today cannot be forged back in time.
+
+  # --- Signatures & Asymmetric Keys ---
+  - slug: rsa
+    term: RSA
+    aliases: ["RS256", "RS384", "PS256", "RSASHA256", "RSASHA512", "RSA-2048", "RSA-3072", "RSA-4096"]
+    expansion: Rivest–Shamir–Adleman Public-Key Cryptosystem
+    category: signature
+    tags: [classical]
+    short: >-
+      The classic public-key signature algorithm whose security rests on the difficulty of
+      factoring large composite numbers (commonly 2048, 3072, or 4096 bits).
+    detail: >-
+      NIST scores RSA-2048 at 112 bits of classical security and RSA-3072 at 128 bits. RSA uses
+      no shared global curve seed (each operator generates its own prime factors). Unannounced
+      jumps from RSA-2048 to 3072/4096 or abrupt RSA withdrawals across independent identity
+      providers are key signals tracked in Implied Notice.
+    spec_label: RFC 8017
+    spec_url: https://www.rfc-editor.org/rfc/rfc8017
+
+  - slug: ecdsa
+    term: ECDSA
+    aliases: ["ES256", "ES384", "P-256", "P-384", "P-521", "ECDSAP256SHA256", "ECDSAP384SHA384"]
+    expansion: Elliptic Curve Digital Signature Algorithm (NIST Curves)
+    category: signature
+    tags: [opaque-seed, classical]
+    short: >-
+      A compact public-key signature scheme commonly run over NIST curves (P-256, P-384, P-521),
+      widely used in HTTPS certificates, OIDC tokens, and DNSSEC.
+    detail: >-
+      P-256 offers ~128 bits of classical security and P-384 ~192 bits. NIST's curves were
+      generated by SHA-1 hashing unexplained hex seeds supplied by the NSA. No backdoor has ever
+      been demonstrated, but the opaque seed provenance helped drive Curve25519 adoption after
+      2013. A pivot from P-256 to P-384 usually reflects CNSA 2.0 margin hardening, whereas an
+      abrupt pivot from NIST P-256 to Ed25519 suggests curve-provenance distrust or nonce flaws.
+    spec_label: FIPS 186-5
+    spec_url: https://csrc.nist.gov/pubs/fips/186-5/final
+
+  - slug: eddsa
+    term: EdDSA
+    aliases: ["Ed25519", "Ed448", "ED25519", "ssh-ed25519"]
+    expansion: Edwards-Curve Digital Signature Algorithm
+    category: signature
+    tags: [nums, classical]
+    short: >-
+      A modern, deterministic elliptic-curve signature family (Ed25519 and Ed448) built on rigid
+      nothing-up-my-sleeve curves and designed to eliminate fragile random-nonce bugs.
+    detail: >-
+      Ed25519 uses Curve25519's transparent parameters rather than an unexplained NIST seed, and
+      is standard for SSH host keys and increasingly used in DNSSEC and identity tokens. Pivots
+      from NIST P-256 to Ed25519 are tracked separately from routine rotations and from quantum
+      breaks (which affect both ECC families equally).
+    spec_label: RFC 8032
+    spec_url: https://www.rfc-editor.org/rfc/rfc8032
+
+  - slug: secp256k1
+    term: secp256k1
+    expansion: Standards for Efficient Cryptography Koblitz Curve (256-bit)
+    category: signature
+    tags: [nums, classical]
+    short: >-
+      A 256-bit elliptic curve defined by the rigid equation y² = x³ + 7, which leaves no
+      unexplained seed. Bitcoin chose it instead of NIST P-256.
+    detail: >-
+      Because its constants are tiny integers (a = 0, b = 7), secp256k1 sat outside the post-2013
+      controversy over NIST P-256's NSA-supplied seed while also enabling fast GLV scalar
+      multiplication. Like P-256 and Ed25519, it provides ~128 bits of classical security and
+      remains vulnerable to a future quantum computer (CRQC).
+    spec_label: SEC 2 v2.0 §2.4.1
+    spec_url: https://www.secg.org/sec2-v2.pdf
+
+  - slug: ml-dsa
+    term: ML-DSA
+    expansion: Module-Lattice-Based Digital Signature Algorithm (FIPS 204)
+    category: signature
+    tags: [pqc, structured-lattice, nums]
+    short: >-
+      NIST's primary post-quantum digital signature standard (formerly Dilithium), built on
+      structured module lattices with deterministic SHAKE parameter expansion.
+    detail: >-
+      ML-DSA is expected to replace classical RSA and ECDSA signatures over the coming decade.
+      Watching whether operators adopt ML-DSA or pivot from ML-DSA to hash-based SLH-DSA is a
+      long-term canary for confidence in structured-lattice cryptography.
+    spec_label: NIST FIPS 204
+    spec_url: https://csrc.nist.gov/pubs/fips/204/final
+
+  - slug: slh-dsa
+    term: SLH-DSA
+    expansion: Stateless Hash-Based Digital Signature Algorithm (FIPS 205)
+    category: signature
+    tags: [pqc, hash-based, nums]
+    short: >-
+      NIST's conservative post-quantum signature standard (formerly SPHINCS+) whose security
+      depends only on the strength of underlying hash functions, not lattices.
+    detail: >-
+      SLH-DSA produces larger signatures than ML-DSA, so it is a conservative fallback
+      with minimal mathematical assumptions. A sudden industry pivot from ML-DSA to SLH-DSA
+      would be one of the strongest signals of concern about lattice cryptanalysis.
+    spec_label: NIST FIPS 205
+    spec_url: https://csrc.nist.gov/pubs/fips/205/final
+
+  - slug: ksk
+    term: KSK
+    expansion: Key Signing Key (DNSSEC)
+    category: signature
+    short: >-
+      The long-lived DNSSEC key (flags 257) that signs a zone's DNSKEY set and anchors trust
+      to the parent zone's DS record.
+    detail: >-
+      KSK rollovers are rare, deliberate ceremonies that normally keep old and new keys overlapping.
+      Removing a KSK with zero overlap or mismatching the parent DS record is treated as a watch-level
+      shift after dual-resolver confirmation.
+    spec_label: RFC 6781
+    spec_url: https://www.rfc-editor.org/rfc/rfc6781
+
+  - slug: zsk
+    term: ZSK
+    expansion: Zone Signing Key (DNSSEC)
+    category: signature
+    short: >-
+      The operational DNSSEC key (flags 256) used to sign everyday records in a DNS zone,
+      rotated much more frequently than the KSK.
+    detail: >-
+      Implied Notice intentionally ignores routine ZSK pre-publish churn so normal scheduled
+      rollovers stay quiet, while still verifying which key and bit length actually signed the
+      zone's apex SOA record.
+    spec_label: RFC 6781
+    spec_url: https://www.rfc-editor.org/rfc/rfc6781
+
+  - slug: rrsig
+    term: RRSIG
+    expansion: DNSSEC Resource Record Signature
+    category: signature
+    short: >-
+      The cryptographic signature record attached to a DNS answer, carrying the signer's key tag,
+      algorithm, validity timestamps, and signed original TTL.
+    detail: >-
+      Implied Notice verifies SOA and DNSKEY RRSIG records directly using dnspython and reads
+      RRSIG original TTL (never the recursive resolver's decaying cache TTL) to detect genuine
+      authoritative emergency TTL drops.
+    spec_label: RFC 4034 §3
+    spec_url: https://www.rfc-editor.org/rfc/rfc4034#section-3
+
+  # --- Symmetric Ciphers ---
+  - slug: aes-gcm
+    term: AES-GCM
+    aliases: ["AES-128", "AES-256", "AES-128-GCM", "AES-256-GCM", "TLS_AES_128_GCM_SHA256", "TLS_AES_256_GCM_SHA384"]
+    expansion: Advanced Encryption Standard in Galois/Counter Mode
+    category: cipher
+    tags: [nums]
+    short: >-
+      The standard authenticated symmetric cipher used to encrypt bulk traffic in TLS 1.3 and
+      SSH, using an algebraic nothing-up-my-sleeve S-box with no hidden seed.
+    detail: >-
+      AES's S-box is derived mathematically from the multiplicative inverse in GF(2^8) plus a
+      simple affine map rather than unexplained tables. AES-128 is fast and classically strong;
+      AES-256 adds extra margin against Grover's quantum algorithm and satisfies CNSA 2.0 mandates.
+      Coordinated flips from AES-128 to AES-256 or dropping AES-128 altogether are tracked across
+      TLS and SSH endpoints.
+    spec_label: NIST SP 800-38D
+    spec_url: https://csrc.nist.gov/pubs/sp/800/38/d/final
+
+  - slug: chacha20-poly1305
+    term: ChaCha20-Poly1305
+    aliases: ["ChaCha20", "chacha20-poly1305@openssh.com", "TLS_CHACHA20_POLY1305_SHA256"]
+    expansion: ChaCha20 Stream Cipher with Poly1305 Authenticator
+    category: cipher
+    tags: [nums]
+    short: >-
+      A fast, constant-time authenticated symmetric cipher built on ARX operations and a plain
+      ASCII nothing-up-my-sleeve constant ("expand 32-byte k").
+    detail: >-
+      ChaCha20 uses no S-boxes or opaque constants at all, delivers strong software performance
+      without AES hardware instructions, and is an independent design to fall back on if AES
+      side-channels or structural weaknesses emerge.
+    spec_label: RFC 8439
+    spec_url: https://www.rfc-editor.org/rfc/rfc8439
+
+  # --- Hashes & Digests ---
+  - slug: sha-256
+    term: SHA-256
+    aliases: ["SHA256", "SHA-384", "SHA-512"]
+    expansion: Secure Hash Algorithm 256-bit (SHA-2 family)
+    category: hash
+    tags: [nums]
+    short: >-
+      A one-way cryptographic hash function whose constants are derived from square and cube roots
+      of the first primes, turning any document into a unique 64-character fingerprint.
+    detail: >-
+      SHA-2's nothing-up-my-sleeve prime-root constants leave no room for hidden magic numbers.
+      Every raw snapshot in Implied Notice is content-addressed by its SHA-256 digest and rolled
+      into a daily SHA-256 Merkle tree anchored externally so archived bytes cannot be altered
+      without breaking verifiable proofs.
+    spec_label: NIST FIPS 180-4
+    spec_url: https://csrc.nist.gov/pubs/fips/180-4/upd1/final
+
+  - slug: sha-3
+    term: SHA-3
+    aliases: ["SHA3", "Keccak", "SHAKE", "SHAKE128", "SHAKE256"]
+    expansion: Secure Hash Algorithm 3 / Keccak Sponge Construction (FIPS 202)
+    category: hash
+    tags: [nums]
+    short: >-
+      A modern hash and extendable-output family (Keccak / SHAKE) built on a sponge design with
+      tiny LFSR round constants. It shares nothing with SHA-2's internal structure.
+    detail: >-
+      SHA-3 serves both as a structural hedge if a Merkle–Damgård weakness ever hits SHA-2 and as
+      the deterministic expansion engine (SHAKE128/256) used inside NIST's post-quantum ML-KEM
+      and ML-DSA standards to generate public matrices transparently from seeds.
+    spec_label: NIST FIPS 202
+    spec_url: https://csrc.nist.gov/pubs/fips/202/final
+
+  - slug: spki
+    term: SPKI
+    expansion: Subject Public Key Info
+    category: hash
+    short: >-
+      The standardised ASN.1 structure inside an X.509 certificate that holds the certificate's
+      algorithm identifier and public key bytes.
+    detail: >-
+      Hashing a certificate's DER-encoded SPKI lets Implied Notice tell whether a routine TLS
+      certificate renewal reused the same public key or rotated to a brand-new key pair.
+    spec_label: RFC 5280 §4.1.2.7
+    spec_url: https://www.rfc-editor.org/rfc/rfc5280#section-4.1.2.7
+
+  - slug: ds
+    term: DS
+    expansion: Delegation Signer (DNSSEC)
+    category: hash
+    short: >-
+      A hash of a child zone's KSK published in the parent DNS zone, chaining DNSSEC trust from
+      the root down to individual domains.
+    detail: >-
+      Implied Notice verifies that the observed zone KSK hashes cryptographically to the parent
+      DS digest. Removal of all DS records breaks the chain of trust and is flagged as a watch
+      shift once confirmed across two resolvers.
+    spec_label: RFC 4034 §5
+    spec_url: https://www.rfc-editor.org/rfc/rfc4034#section-5
+
+  - slug: rfc-7638
+    term: RFC 7638
+    aliases: ["JWK thumbprint"]
+    expansion: JSON Web Key (JWK) Thumbprint Standard
+    category: hash
+    short: >-
+      A canonical way to hash only a JWK's required public key fields with SHA-256, giving every
+      signing key a stable cryptographic identity independent of mutable labels like kid.
+    detail: >-
+      Operators sometimes rename key IDs (kid) or reorder JSON fields without changing the actual
+      key. Tracking keys by RFC 7638 thumbprint ensures Implied Notice measures true key lifespans
+      and overlap windows accurately.
+    spec_label: RFC 7638
+    spec_url: https://www.rfc-editor.org/rfc/rfc7638
+
+  - slug: merkle-root
+    term: Merkle root
+    aliases: ["Merkle tree"]
+    expansion: Cryptographic Hash Tree Root
+    category: hash
+    short: >-
+      A single 32-byte SHA-256 digest summarising an entire batch of records so any one snapshot
+      can be proved part of that day's archive with a tiny inclusion proof.
+    detail: >-
+      Implied Notice builds an RFC 6962-style domain-separated Merkle tree (0x00 leaf / 0x01 node
+      prefixes) over each UTC day's new snapshots, chains it to the prior day's commitment, and
+      anchors the result externally.
+    spec_label: RFC 6962 §2.1
+    spec_url: https://www.rfc-editor.org/rfc/rfc6962#section-2.1
+
+  # --- Trust, WebPKI & Threat Concepts ---
+  - slug: jwks
+    term: JWKS
+    aliases: ["JWK", "jwks_uri"]
+    expansion: JSON Web Key Set
+    category: trust
+    short: >-
+      A public JSON document published by an identity provider containing the public keys apps
+      use to verify signed login tokens (JWTs).
+    detail: >-
+      JWKS endpoints can hold both signing keys (use: sig) and encryption keys (use: enc). Implied
+      Notice separates them so encryption key rotations never trigger false signing-key alerts, and
+      reminds readers that publication shows verifier availability rather than proving active signing.
+    spec_label: RFC 7517
+    spec_url: https://www.rfc-editor.org/rfc/rfc7517
+
+  - slug: jwt
+    term: JWT
+    aliases: ["JWE"]
+    expansion: JSON Web Token
+    category: trust
+    short: >-
+      A compact, URL-safe token signed (or encrypted as JWE) by an identity provider to assert a
+      user's login session or workload identity.
+    detail: >-
+      Reliance on JWT verification is why sudden zero-overlap JWKS key removals break live sign-ins
+      and serve as a strong operational or compromise canary.
+    spec_label: RFC 7519
+    spec_url: https://www.rfc-editor.org/rfc/rfc7519
+
+  - slug: webpki
+    term: WebPKI
+    expansion: Web Public Key Infrastructure
+    category: trust
+    short: >-
+      The global system of browser root stores, Certificate Authorities, and Certificate
+      Transparency logs that vouches for HTTPS website identities.
+    detail: >-
+      Implied Notice monitors WebPKI governance surfaces including Mozilla OneCRL, Chrome and
+      Apple CT log lists, Let's Encrypt ACME profiles, and the CCADB intermediate revocation ledger.
+
+  - slug: x509
+    term: X.509
+    expansion: ITU-T X.509 Public-Key Certificate Standard
+    category: trust
+    short: >-
+      The standard certificate format used in HTTPS/TLS to bind a domain name to a public key
+      using a Certificate Authority's digital signature.
+    detail: >-
+      Every TLS probe in Implied Notice validates the peer's X.509 chain against public WebPKI
+      roots and archives the raw CA-signed leaf PEM verbatim for offline inspection.
+    spec_label: RFC 5280
+    spec_url: https://www.rfc-editor.org/rfc/rfc5280
+
+  - slug: ct
+    term: CT
+    aliases: ["Certificate Transparency", "CT log", "CT logs"]
+    expansion: Certificate Transparency
+    category: trust
+    short: >-
+      Public, append-only cryptographic logs where Certificate Authorities must record issued
+      HTTPS certificates so mis-issuance cannot stay hidden.
+    detail: >-
+      Implied Notice tracks Chrome and Apple CT log lists; a log moving abruptly to a rejected
+      state or disappearing signals a serious operational or trust incident in WebPKI logging.
+    spec_label: RFC 9162
+    spec_url: https://www.rfc-editor.org/rfc/rfc9162
+
+  - slug: onecrl
+    term: OneCRL
+    expansion: Mozilla OneCRL Centralised Revocation List
+    category: trust
+    short: >-
+      Firefox's pushed revocation list targeting compromised or mis-issued intermediate
+      Certificate Authority certificates without waiting for OCSP checks.
+    detail: >-
+      Additions to OneCRL are uncommon and far-reaching because revoking an intermediate CA
+      distrusts every certificate beneath it.
+    spec_label: Mozilla OneCRL Wiki
+    spec_url: https://wiki.mozilla.org/CA/Revocation_Checking_in_Firefox
+
+  - slug: ccadb
+    term: CCADB
+    expansion: Common CA Database
+    category: trust
+    short: >-
+      The shared public registry used by Mozilla, Apple, Chrome, and Microsoft to track root and
+      intermediate Certificate Authority records and revocations.
+    detail: >-
+      Implied Notice streams the CCADB CSV daily to track unexpired intermediate revocations and
+      separate routine compliance linting from key-compromise revocations.
+    spec_label: CCADB Public Resources
+    spec_url: https://www.ccadb.org/resources
+
+  - slug: crqc
+    term: CRQC
+    expansion: Cryptographically Relevant Quantum Computer
+    category: concept
+    short: >-
+      A hypothetical fault-tolerant quantum computer large enough to run Shor's algorithm and
+      break widely deployed RSA, ECDSA, and Diffie-Hellman cryptography.
+    detail: >-
+      No public CRQC exists today, but preparing for one drives the multi-year transition toward
+      ML-KEM, ML-DSA, and SLH-DSA that Implied Notice measures empirically.
+
+  - slug: cnsa-2-0
+    term: CNSA 2.0
+    expansion: Commercial National Security Algorithm Suite 2.0
+    category: trust
+    short: >-
+      The US NSA's transition guidance mandating AES-256, SHA-384/512, and post-quantum
+      algorithms (ML-KEM-1024, ML-DSA-87) for national security systems over 2025–2035.
+    detail: >-
+      Many routine shifts from AES-128 to AES-256 or P-256 to P-384 are driven by CNSA 2.0 and
+      similar government compliance timetables rather than sudden cryptanalytic breaks.
+    spec_label: NSA CNSA 2.0 FAQ
+    spec_url: https://media.defense.gov/2022/Sep/07/2003071836/-1/-1/0/CSI_CNSA_2.0_FAQ_.PDF
+
+  - slug: soa
+    term: SOA
+    expansion: Start of Authority (DNS)
+    category: protocol
+    short: >-
+      The apex administrative record of a DNS zone carrying its primary nameserver, serial number,
+      and refresh timers.
+    detail: >-
+      Because every DNSSEC-signed zone signs its apex SOA record, verifying the SOA RRSIG lets
+      Implied Notice confirm which published DNSKEY and RSA modulus size is actively signing the
+      zone, rather than relying on published keys alone.
+    spec_label: RFC 1035 §3.3.13
+    spec_url: https://www.rfc-editor.org/rfc/rfc1035#section-3.3.13
+
+  - slug: ttl
+    term: TTL
+    expansion: Time to Live (DNS / HTTP Cache)
+    category: protocol
+    short: >-
+      The number of seconds a DNS resolver or HTTP client is permitted to cache a record before
+      checking the origin again.
+    detail: >-
+      Operators sometimes slash authoritative DNSSEC TTLs ahead of an emergency key rollover to
+      drain resolver caches quickly. Implied Notice checks signed RRSIG original TTLs so normal
+      recursive cache countdowns never trigger false alarms.
+
+  # --- Proofs & External Witnesses ---
+  - slug: drand
+    term: drand
+    aliases: ["League of Entropy"]
+    expansion: Distributed Randomness Beacon (League of Entropy)
+    category: proof
+    short: >-
+      An independent, globally distributed threshold-BLS randomness beacon that publishes
+      unpredictable public pulses every few seconds.
+    detail: >-
+      Implied Notice binds the latest drand quicknet pulse into each daily Merkle commitment,
+      proving cryptographically that the commitment could not have been pre-computed before that
+      drand round's timestamp (the T₁ lower bound).
+    spec_label: drand Specification
+    spec_url: https://drand.love/docs/specification/
+
+  - slug: rfc-3161
+    term: RFC 3161
+    aliases: ["TSA", "FreeTSA"]
+    expansion: Internet X.509 PKI Time-Stamp Protocol (TSP)
+    category: proof
+    short: >-
+      A standard protocol where an independent Trusted Timestamping Authority (TSA) signs a
+      SHA-256 digest together with the current UTC time to prove the digest existed by then.
+    detail: >-
+      Implied Notice submits each daily commitment digest to FreeTSA and publishes the raw signed
+      .tsr token so anyone can run openssl ts -verify offline to confirm the T₂ anti-backdating bound.
+    spec_label: RFC 3161
+    spec_url: https://www.rfc-editor.org/rfc/rfc3161
+
+  - slug: opentimestamps
+    term: OpenTimestamps
+    aliases: ["OTS"]
+    expansion: OpenTimestamps Bitcoin Merkle Timestamping Protocol
+    category: proof
+    short: >-
+      An open protocol that batches SHA-256 digests into Merkle trees anchored into Bitcoin block
+      headers, proving data existed before a block was mined without trusting a single CA.
+    detail: >-
+      Alongside RFC 3161, Implied Notice submits every daily commitment to OpenTimestamps calendar
+      servers and serves the standard .ots proof file on /authenticity for independent ots verify checks.
+    spec_label: OpenTimestamps
+    spec_url: https://opentimestamps.org/
+
+  # --- Concepts ---
+  - slug: bits
+    term: Bits of security
+    aliases: ["bits of security", "security bits", "bits"]
+    expansion: Classical Security Strength (Logarithmic Work Estimate)
+    category: concept
+    short: >-
+      A logarithmic estimate of the computational work needed to break an algorithm using the best
+      known attacks. Every extra bit roughly doubles the required work.
+    detail: >-
+      Key length and security bits are not the same thing: NIST estimates RSA-2048 at 112 bits of
+      classical security, while a 256-bit elliptic curve (P-256) or RSA-3072 reaches 128 bits.
+      Because the scale is logarithmic, averaging security bits across endpoints gives the geometric
+      mean of estimated attack work.
+    spec_label: NIST SP 800-57 Part 1 Rev 5
+    spec_url: https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-57pt1r5.pdf#page=67
+
+  - slug: post-quantum
+    term: Post-Quantum
+    aliases: ["post-quantum", "PQ", "PQC"]
+    expansion: Post-Quantum Cryptography
+    category: concept
+    tags: [pqc]
+    short: >-
+      Cryptographic algorithms built on mathematical problems (such as lattices or hash functions)
+      believed to resist both classical computers and a future quantum computer.
+    detail: >-
+      In practice, web and SSH deployments roll out post-quantum key exchange as hybrids (such as
+      X25519MLKEM768) so security holds as long as either the classical or post-quantum half remains
+      unbroken.
+
+  - slug: forward-secrecy
+    term: Forward secrecy
+    aliases: ["Forward secrecy", "forward-secret"]
+    expansion: Perfect Forward Secrecy (PFS)
+    category: concept
+    short: >-
+      A property where each connection negotiates fresh temporary session keys, so stealing a
+      server's long-term identity key later cannot decrypt previously recorded traffic.
+    detail: >-
+      TLS 1.3 enforces ephemeral key exchange (ECDHE or hybrid ML-KEM) on every handshake. Forward
+      secrecy protects against past key compromise, though not against a future quantum break of the
+      ephemeral key exchange itself (which is why hybrid PQ KEX matters).
+
+  - slug: key-overlap
+    term: Co-publication overlap
+    aliases: ["co-publication overlap", "zero-overlap", "overlap window"]
+    expansion: Signing-Key Rotation Overlap Window
+    category: concept
+    short: >-
+      Publishing a new signing key alongside the old one for at least one cache TTL before retiring
+      the old key, so verifiers with cached keys do not suffer sign-in failures.
+    detail: >-
+      Healthy scheduled rotations almost always preserve overlap. Evicting an active key with zero
+      overlap breaks cached verifiers immediately and is a classic signature of either an emergency
+      compromise response or a broken rotation pipeline.
+
+  - slug: cryptographic-agility
+    term: Cryptographic agility
+    aliases: ["cryptographic agility", "crypto agility"]
+    expansion: Ability to Replace Algorithms Safely Without Breaking Clients
+    category: concept
+    short: >-
+      An operator's practical ability to rotate keys, raise key sizes, or switch algorithm families
+      cleanly across live infrastructure without causing outages.
+    detail: >-
+      Implied Notice empirically measures real-world cryptographic agility: which sectors deploy
+      hybrid post-quantum key exchange smoothly, which stay stuck on RSA-1024/2048, and how cleanly
+      operators execute scheduled key rollovers.
+
+  - slug: corroboration
+    term: Cross-operator corroboration
+    aliases: ["cross-operator corroboration", "independent clusters", "independent operators"]
+    expansion: Multi-Cluster Independent Shift Verification
+    category: concept
+    short: >-
+      Escalating a shift to Major (Level 2) only when two or more independent operators,
+      sharing neither organisation nor CDN/infrastructure cluster, make the same unannounced move.
+    detail: >-
+      Many major sites share Cloudflare, Fastly, or cloud identity edges. Collapsing shared
+      operator_org and infra_cluster tags ensures a single upstream CDN toggle counts as one cluster
+      rather than masquerading as a coordinated industry-wide emergency.
+
+  - slug: baseline-maturity
+    term: Baseline maturity
+    aliases: ["Building baseline", "baseline maturity"]
+    expansion: Sufficient History to Judge Normal Cadence
+    category: concept
+    short: >-
+      Whether an authority has been watched long enough to distinguish an unusual rotation cadence
+      from its ordinary operating rhythm.
+    detail: >-
+      Structural shifts (like an algorithm jump or zero-overlap removal) can merit review from the
+      first observed change, whereas cadence-acceleration alerts stay gated behind baseline maturity
+      so new sources do not produce false alarms.
+
+  - slug: nums
+    term: NUMS
+    aliases: ["Nothing-Up-My-Sleeve", "nothing-up-my-sleeve", "rigid constants"]
+    expansion: Nothing-Up-My-Sleeve / Rigid Parameter Design
+    category: concept
+    tags: [nums]
+    short: >-
+      A cryptographic design principle where constants come mechanically from tiny integers, roots
+      of primes, or plain text, which leaves the designer almost no freedom to hide a backdoor.
+    detail: >-
+      Almost every cipher needs constants to break symmetry. Rigid NUMS designs, such as
+      Curve25519 (2^255 − 19), secp256k1 (y² = x³ + 7), ChaCha20 ("expand 32-byte k"), AES's
+      algebraic S-box, and SHA-256's prime roots, prevent secret "seed shopping" and reduce
+      reliance on trusting a standard's sponsor.
+
+  - slug: opaque-seed
+    term: Opaque seed
+    aliases: ["opaque seed", "unexplained seed", "magic number"]
+    expansion: Unexplained or Externally Supplied Cryptographic Constants
+    category: concept
+    tags: [opaque-seed]
+    short: >-
+      Parameters derived from a random-looking seed or fixed table whose origin is never explained,
+      leaving open whether the designer could have searched for a secretly weak instance.
+    detail: >-
+      NIST's P-256 and P-384 curves were hashed from unexplained NSA-supplied seeds (no backdoor
+      is known, though provenance cannot be verified), whereas Dual_EC_DRBG shipped completely
+      unexplained curve points that did contain a trapdoor, and GOST's Kuznyechik shipped
+      unexplained S-boxes later found to have hidden structure. On Implied Notice, an abrupt
+      operator retreat specifically from opaque-seed curves (P-256) to rigid NUMS curves (Ed25519)
+      is a provenance-trust signal distinct from a quantum break.
+
+  - slug: dual-ec-drbg
+    term: Dual_EC_DRBG
+    aliases: ["Dual EC DRBG"]
+    expansion: Dual Elliptic Curve Deterministic Random Bit Generator
+    category: concept
+    tags: [opaque-seed]
+    short: >-
+      A NIST-standardised random-number generator whose unexplained elliptic-curve constants (P
+      and Q) hid a kleptographic backdoor disclosed in 2013, catalysing the shift to NUMS designs.
+    detail: >-
+      Anyone holding the secret scalar d satisfying P = d·Q could predict future random outputs
+      from a single observation. Although Dual_EC_DRBG's trapdoor mechanism does not directly apply
+      to P-256 signatures, its 2013 withdrawal increased scrutiny of opaque constants
+      and accelerated industry adoption of Curve25519 (X25519/Ed25519) and ChaCha20.
+
+  - slug: structured-lattice
+    term: Structured lattice
+    aliases: ["structured lattice", "module lattice", "MLWE"]
+    expansion: Structured Module-Lattice Cryptography (ML-KEM / ML-DSA)
+    category: concept
+    tags: [pqc, structured-lattice]
+    short: >-
+      The algebraic foundation behind NIST's primary post-quantum standards (ML-KEM and ML-DSA),
+      trading extra polynomial ring structure for fast performance and compact keys.
+    detail: >-
+      Unlike opaque-seed classical curves, ML-KEM and ML-DSA expand their public matrices
+      transparently via SHAKE. The open risk debate is instead mathematical structure versus
+      conservatism. That is why Implied Notice watches structured-lattice schemes alongside
+      sntrup761 (which avoids cyclotomic Galois structure) and SLH-DSA (pure hash-based, zero
+      lattice assumptions).

@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+{% from "includes/icons.html" import event_badge with context %}
+{% block title %}{{ event.title }} | {{ brand_name }}{% endblock %}
+{% block description %}{{ event.summary }}{% endblock %}
+{% block og_type %}article{% endblock %}
+{% block og_title %}{{ event.title }}{% endblock %}
+{% block og_description %}{{ event.summary }}{% endblock %}
+{% block og_image %}{{ og_image_url('event', slug=event.slug) }}{% endblock %}
+{% block og_image_alt %}{{ event.title }} | {{ brand_name }} Event Card{% endblock %}
+{% block og_article_meta %}
+  {% set pub_dt = event.published_at or event.observed_at %}
+  {% if pub_dt %}<meta property="article:published_time" content="{{ pub_dt.strftime('%Y-%m-%dT%H:%M:%SZ') }}">{% endif %}
+  {% if event.updated_at and pub_dt and event.updated_at > pub_dt %}<meta property="article:modified_time" content="{{ event.updated_at.strftime('%Y-%m-%dT%H:%M:%SZ') }}">{% endif %}
+{% endblock %}
+
+{% block content %}
+<p class="small"><a href="{{ url_for('public.events_list') }}">← All Event Cards</a></p>
+
+<article class="event-card significance-{{ event.significance }}">
+  <div class="event-meta">
+    {{ event_badge(event.significance) }}
+    <span class="mono">Observed: {{ event.observed_at | utc }}</span>
+    {% if event.published_at %}
+      <span class="mono">Published: {{ event.published_at | utc }}</span>
+    {% endif %}
+    {% if revisions %}
+      <a class="mono" href="#revisions">Last revised {{ revisions[-1].revised_at | utc }}</a>
+    {% endif %}
+    {% if event.source %}
+      <a href="{{ url_for('public.source_detail', slug=event.source.slug) }}">{{ event.source.name }}</a>
+    {% endif %}
+  </div>
+
+  <h1>{{ event.title }}</h1>
+  <p class="lead">{{ event.summary }}</p>
+
+  {% if event.body %}
+    <div style="white-space: pre-line;">{{ event.body }}</div>
+  {% endif %}
+
+  {% if event.uncertainty_note %}
+    <div class="uncertainty-box">
+      <strong>What remains uncertain:</strong> {{ event.uncertainty_note }}
+    </div>
+  {% endif %}
+</article>
+
+{% if event.before_snapshot or event.after_snapshot or event.diff_data %}
+<section class="section">
+  <h2>Before &amp; After Evidence</h2>
+  <div class="grid-2">
+    <div class="card">
+      <h3>Before</h3>
+      {% if event.before_snapshot %}
+        <p class="mono small">
+          <a href="{{ url_for('public.snapshot_detail', sha256_prefix=event.before_snapshot.sha256[:16]) }}">{{ event.before_snapshot.sha256[:16] }}</a>
+          · <a href="{{ url_for('public.snapshot_raw_json', sha256_prefix=event.before_snapshot.sha256[:16]) }}">.json</a>
+          {% if event.before_snapshot.key_count is not none %}
+            ({{ event.before_snapshot.key_count }} {{ 'key' if event.before_snapshot.key_count == 1 else 'keys' }})
+          {% endif %}
+        </p>
+      {% else %}
+        <p class="muted small">Not linked.</p>
+      {% endif %}
+    </div>
+    <div class="card">
+      <h3>After</h3>
+      {% if event.after_snapshot %}
+        <p class="mono small">
+          <a href="{{ url_for('public.snapshot_detail', sha256_prefix=event.after_snapshot.sha256[:16]) }}">{{ event.after_snapshot.sha256[:16] }}</a>
+          · <a href="{{ url_for('public.snapshot_raw_json', sha256_prefix=event.after_snapshot.sha256[:16]) }}">.json</a>
+          {% if event.after_snapshot.key_count is not none %}
+            ({{ event.after_snapshot.key_count }} {{ 'key' if event.after_snapshot.key_count == 1 else 'keys' }})
+          {% endif %}
+        </p>
+      {% else %}
+        <p class="muted small">Not linked.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  {% set dd = event.diff_data or {} %}
+  {% set has_diff_body = (
+      dd.get('added')
+      or dd.get('removed')
+      or dd.get('changes')
+      or dd.get('leaf_changes')
+      or dd.get('algorithms_added')
+      or dd.get('algorithms_removed')
+      or dd.get('ds_removed')
+      or dd.get('expected_rotation_overdue')
+      or dd.get('detector_reasons')
+      or event.fetch_run
+  ) %}
+  {% if has_diff_body %}
+  <div class="card small">
+    {% if dd.get('detector_reasons') %}
+      <strong>Automated detector notes:</strong>
+      <ul>
+        {% for reason in dd.get('detector_reasons') %}
+          <li>{{ reason }}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    {% if dd.get('added') %}
+      <strong>Added keys:</strong>
+      <ul class="mono">
+        {% for k in dd.get('added') %}
+          <li>+ {{ k.thumbprint }} (kid={{ k.kid or 'none' }}, {{ k.kty }}{% if k.key_size %}-{{ k.key_size }}{% endif %}, alg={{ k.alg or '—' }})</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    {% if dd.get('removed') %}
+      <strong>Removed keys:</strong>
+      <ul class="mono">
+        {% for k in dd.get('removed') %}
+          <li>- {{ k.thumbprint }} (kid={{ k.kid or 'none' }}, {{ k.kty }}{% if k.key_size %}-{{ k.key_size }}{% endif %}, alg={{ k.alg or '—' }})</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    {% if dd.get('changes') %}
+      <strong>Observed parameter changes:</strong>
+      <ul class="mono">
+        {% for field, change in dd.get('changes').items() %}
+          <li>{{ field }}: {{ change.before if change is mapping else '—' }} → {{ change.after if change is mapping else change }}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    {% if dd.get('leaf_changes') %}
+      <strong>Leaf certificate changes:</strong>
+      <ul class="mono">
+        {% for field, change in dd.get('leaf_changes').items() %}
+          <li>{{ field }}: {{ change.before if change is mapping else '—' }} → {{ change.after if change is mapping else change }}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    {% if dd.get('algorithms_added') or dd.get('algorithms_removed') or dd.get('ds_removed') %}
+      <strong>DNSSEC changes:</strong>
+      <ul class="mono">
+        {% if dd.get('algorithms_added') %}<li>+ algorithms: {{ dd.get('algorithms_added') | join(', ') }}</li>{% endif %}
+        {% if dd.get('algorithms_removed') %}<li>- algorithms: {{ dd.get('algorithms_removed') | join(', ') }}</li>{% endif %}
+        {% if dd.get('ds_removed') %}<li>- DS records removed: {{ dd.get('ds_removed') | length }}</li>{% endif %}
+      </ul>
+    {% endif %}
+    {% if dd.get('expected_rotation_overdue') %}
+      <strong>Expected rotation window:</strong>
+      <ul class="mono">
+        <li>Basis: {{ dd.get('basis', 'observed cadence') }}</li>
+        {% if dd.get('expected_window_end') %}<li>Expected by: {{ dd.get('expected_window_end') }}</li>{% endif %}
+        {% if dd.get('materially_overdue_at') %}<li>Materially overdue at: {{ dd.get('materially_overdue_at') }}</li>{% endif %}
+      </ul>
+    {% endif %}
+    {% if event.fetch_run %}
+      <p style="margin-bottom: 0;">Captured in <a class="mono" href="{{ url_for('public.check_detail', run_id=event.fetch_run.id) }}">check #{{ event.fetch_run.id }}</a>.</p>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if event.official_links %}
+<section class="section">
+  <h2>Official Notices &amp; References</h2>
+  <div class="card">
+    <ul style="margin: 0; padding-left: 20px;">
+      {% for link in event.official_links %}
+        <li><a href="{{ link.url }}" rel="noopener noreferrer">{{ link.label }}</a></li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
+{% endif %}
+
+{% if revisions %}
+<section class="section" id="revisions">
+  <h2>Revision History</h2>
+  <div class="card small">
+    <p>This card has changed since it was first published. Every change is listed here.</p>
+    <ul class="mono" style="margin: 0; padding-left: 20px;">
+      {% for rev in revisions | reverse %}
+        <li>{{ rev.revised_at | utc }} · {{ rev.label }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
+{% endif %}
+
+{% if event.legal_angle %}
+<section class="practice-callout">
+  <h3>Operational Resilience &amp; Contract Angle</h3>
+  <p style="white-space: pre-line; margin-bottom: 0;">{{ event.legal_angle }}</p>
+</section>
+{% endif %}
+{% endblock %}

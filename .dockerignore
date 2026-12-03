@@ -1,0 +1,13 @@
+**
+!apps/
+!apps/**
+!content/
+!content/**
+!migrations/
+!migrations/**
+!gunicorn-cfg.py
+!pyproject.toml
+!run.py
+!uv.lock
+**/__pycache__
+**/*.pyc

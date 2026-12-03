@@ -1,0 +1,70 @@
+# {{ brand_name }}
+
+> Public cryptographic canary and SHA-256 evidence archive at {{ base_url }}.
+> Maintained by {{ author_name }} ({{ author_url }}).
+
+## Current Archive Scope (Live Counts)
+
+- Enabled monitored authorities: {{ enabled_sources_count }}
+{%- for item in feed_breakdown %}
+  - {{ item.label }} (`{{ item.key }}`): {{ item.count }}
+{%- endfor %}
+- Total collector checks logged: {{ total_checks }}
+- SHA-256 evidence snapshots archived: {{ total_snapshots }}
+- Published human-reviewed Event Cards: {{ published_events_count }}
+- Latest check timestamp (UTC): {{ last_check_utc or "pending first check" }}
+
+## Machine-Readable URL Contract
+
+- Single-fetch full rollup (posture table + latest 50 published Event Cards): {{ base_url }}/llms-full.txt
+- Live posture JSON (all enabled authorities): {{ base_url }}/api/status.json
+- Time-series telemetry JSON (charts & history): {{ base_url }}/api/charts.json
+- Published Event Cards index JSON (paginated, `?page=` and `?limit=` up to 200): {{ base_url }}/api/events.json
+- Per-authority Markdown summary: {{ base_url }}/sources/<slug>.md
+- Per-authority structured JSON: {{ base_url }}/sources/<slug>.json
+- Per-event Markdown summary (published only): {{ base_url }}/events/<slug>.md
+- Per-event structured JSON (published only): {{ base_url }}/events/<slug>.json
+- Immutable raw SHA-256 snapshot JSON: {{ base_url }}/snapshots/<sha256_prefix>.json (use the full SHA-256 for a permanent address)
+- Raw evidence bytes as captured (download only, full SHA-256): {{ base_url }}/evidence/<sha256>
+- Daily point-in-time Merkle & timestamp anchors JSON: {{ base_url }}/api/anchors.json
+- Cryptographic glossary JSON: {{ base_url }}/api/glossary.json
+- Atom syndication feed (published Event Cards): {{ base_url }}/feed.xml
+- XML Sitemap: {{ base_url }}/sitemap.xml
+
+## Observed Signal Levels and Badges
+
+Observation is separated from interpretation across two layers: automated append-only
+telemetry and human-reviewed published Event Cards.
+
+{%- for lvl in signal_levels %}
+- **{{ lvl.code }} · {{ lvl.name }}**: {{ lvl.summary }}
+{%- endfor %}
+
+- **Building baseline** means observation history is too short to judge routine cadence.
+  Structural shifts can earn a signal from the first comparable observations.
+- **Confirmed compromise** is a published editorial notice backed by an official public
+  disclosure. It can appear independently of the numbered signals.
+- **Collection health** records whether checks are current, overdue, failing, or
+  awaiting their first run. When successful observations are unavailable, signal
+  level is unset unless supported by a published numbered signal.
+- Cross-operator corroboration deduplicates shared dependencies using `operator_org`
+  and `infra_cluster` tags. An overdue rotation needs a known schedule or an evidence-backed
+  cadence and continuing successful checks through the expected rotation window.
+
+## Key Reference Pages
+
+- Live observatory: {{ base_url }}/
+- Published Event Cards: {{ base_url }}/events
+- Methodology, signal matrix & coverage boundaries: {{ base_url }}/methodology
+- Authenticity, point-in-time proofs & external witnesses: {{ base_url }}/authenticity
+- Cryptographic glossary (plain-English reference): {{ base_url }}/glossary
+- About, evidence & disclaimer: {{ base_url }}/about
+{% if repo_url %}- Source repository: {{ repo_url }}
+{% endif %}
+
+## Coverage Limits & Disclaimer
+
+- Level 0 describes the observations in this archive. It does **not** mean a cryptographic system is proven secure or unaffected.
+- Levels 1 and 2 describe observed shifts. A confirmed compromise requires a public disclosure.
+- External public vantage point only: automated polling can fail, lag, or misclassify an external change.
+- Provided strictly as-is and as-available. Nothing on {{ site_domain }} constitutes legal, regulatory, cryptographic, or information-security advice.

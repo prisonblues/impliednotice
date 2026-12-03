@@ -1,0 +1,11 @@
+# {{ brand_name }} ({{ site_domain }}): Public Cryptographic Evidence Archive
+# Machine-readable guide for AI assistants and automated agents:
+# {{ base_url }}/llms.txt
+# Single-fetch rollup:
+# {{ base_url }}/llms-full.txt
+
+User-agent: *
+Allow: /
+{% for path in disallowed %}Disallow: {{ path }}
+{% endfor %}
+Sitemap: {{ base_url }}/sitemap.xml

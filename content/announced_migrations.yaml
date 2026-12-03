@@ -1,0 +1,72 @@
+# Announced cryptographic migrations ledger for Implied Notice.
+#
+# Changes matching an active entry below are tagged `announced: true` so scheduled
+# maintenance stays at 0 · Normal (`routine`) with an official citation link.
+#
+# Schema per entry:
+#   id: unique string identifier
+#   source_slugs: list of source slugs (or ["*"] for any source)
+#   change_types: optional list of detector reason codes that must intersect
+#   algorithms: optional list of algorithm/curve/profile names that must intersect
+#   window_start: ISO-8601 UTC start timestamp
+#   window_end: ISO-8601 UTC end timestamp
+#   title: plain-English migration title
+#   reference_url: authoritative operator announcement / release notes URL
+#   notes: optional context
+#   expected_jwks_retirement: optional true when the operator explicitly scheduled
+#     retirement of a public JWKS signing key. Use one source_slug, only the change
+#     type jwks_key_retirement, an HTTPS citation, and concrete window bounds.
+
+migrations:
+  - id: openssh-mlkem-hybrid-rollout-2025-2026
+    source_slugs:
+      - github-ssh
+    change_types:
+      - ssh_pq_added
+    algorithms:
+      - mlkem768x25519-sha256
+    window_start: "2025-01-01T00:00:00Z"
+    window_end: "2026-12-31T23:59:59Z"
+    title: "OpenSSH 9.9+ ML-KEM hybrid key exchange rollout"
+    reference_url: "https://www.openssh.com/txt/release-9.9"
+    notes: >-
+      Planned industry rollout of FIPS 203 hybrid KEX (mlkem768x25519-sha256).
+      Does NOT cover unannounced rollbacks or removals of PQ KEX.
+      Reviewed 2026-12-02: github.com already advertises mlkem768x25519-sha256, so
+      the rollout is complete for this source and the window is left to lapse.
+
+  - id: letsencrypt-announced-profiles-2025-2026
+    source_slugs:
+      - letsencrypt-acme
+    change_types:
+      - acme_profile_added
+    algorithms:
+      - tlsserver
+      - shortlived
+      - classic
+    window_start: "2025-01-01T00:00:00Z"
+    window_end: "2026-12-31T23:59:59Z"
+    title: "Let's Encrypt announced ACME profiles rollout"
+    reference_url: "https://letsencrypt.org/docs/profiles/"
+    notes: >-
+      Published ISRG roadmap introducing classic, tlsserver, and shortlived
+      ACME certificate issuance profiles.
+      Reviewed 2026-12-02: the production directory advertises all three profiles
+      and the documentation (last updated 2026-10-04) announces no further
+      additions, so the window is left to lapse.
+
+  - id: iana-root-ksk-2017-retirement-2027
+    source_slugs:
+      - dnssec-root
+    change_types:
+      - dnssec_ksk_replacement
+    window_start: "2027-01-11T00:00:00Z"
+    window_end: "2027-03-31T23:59:59Z"
+    title: "Root zone KSK-2017 revocation and removal"
+    reference_url: "https://www.iana.org/dnssec/files"
+    notes: >-
+      IANA's rollover timetable schedules KSK-2017 (key tag 20326) to be published
+      with the REVOKE bit on 11 January 2027 and removed from the root zone on
+      22 March 2027. KSK-2024 (key tag 38696) has signed the zone since 11 October
+      2026 and stays in place. Does NOT cover a change to KSK-2024, a KSK change
+      that leaves no retained key, or an algorithm change.

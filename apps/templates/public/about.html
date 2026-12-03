@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}About &amp; Disclaimer | {{ brand_name }}{% endblock %}
+{% block description %}About {{ brand_name }}, a public crypto canary and SHA-256 evidence archive built by {{ author_name }}, with coverage limits.{% endblock %}
+{% block og_title %}About {{ brand_name }}{% endblock %}
+{% block og_description %}About {{ brand_name }}, a public crypto canary and SHA-256 evidence archive built by {{ author_name }}, with coverage limits.{% endblock %}
+{% block og_image %}{{ og_image_url('brand') }}{% endblock %}
+
+{% block content %}
+<h1>About {{ brand_name }}</h1>
+<p class="lead">
+  A public watch on the cryptography behind sign-ins, certificates and
+  secure connections, preserving raw evidence and explaining meaningful shifts in plain English.
+</p>
+
+<section class="card">
+  <h2>Who runs this</h2>
+  <p>
+    {{ brand_name }} is built and maintained by
+    <strong><a href="{{ author_url }}" rel="noopener noreferrer">{{ author_name }}</a></strong>,
+    a lawyer in London, part technology lawyer and part legal technologist. He builds and uses
+    technology to improve legal services, and advises on technology, data, outsourcing and regulated
+    environments.
+  </p>
+  <p style="margin-bottom: 0;">
+    Read more of his writing at
+    <a href="{{ author_url }}" rel="noopener noreferrer">{{ author_url | replace('https://', '') }}</a>.
+  </p>
+</section>
+
+<section class="section card">
+  <h2>Evidence &amp; Transparency</h2>
+  <p>
+    A monitoring site about cryptographic trust only works if readers can check the observations
+    for themselves. Every check is logged publicly on this site, including failures. The bytes
+    received from each endpoint are downloadable by SHA-256,
+    <a href="{{ url_for('public.authenticity') }}">daily Merkle commitments</a> with external
+    timestamps cover the archive and the check log, and the
+    <a href="{{ url_for('public.methodology') }}">methodology</a> describes how changes are
+    classified. The homepage shows how many automated candidates are still awaiting human review.
+  </p>
+  {% if repo_url %}
+  <p class="mono" style="margin-bottom: 0;">
+    <a href="{{ repo_url }}" rel="noopener noreferrer">View the source repository</a>
+  </p>
+  {% endif %}
+</section>
+
+<section class="section card" id="disclaimer" style="border-left: 4px solid var(--warn);">
+  <h2>Disclaimer</h2>
+  <p>
+    <strong>Provided “as is” and “as available”.</strong> {{ brand_name }} is an independent
+    public observation project provided strictly on an <em>as is</em> and <em>as available</em>
+    basis, without any warranty or representation (express or implied) as to accuracy, completeness,
+    timeliness, availability, or fitness for any particular purpose.
+  </p>
+  <p>
+    <strong>Coverage limits.</strong> Automated polling can fail, lag, or misclassify an external
+    change, and public metadata only reflects what is externally observable from our collector's
+    vantage point. The absence of an alert does not mean a cryptographic system is unaffected, and
+    the presence of an alert does not prove a compromise.
+  </p>
+  <p style="margin-bottom: 0;">
+    <strong>Not professional advice.</strong> Nothing on this site, including event cards,
+    signal levels (<span class="mono">0–2</span>), methodology notes, or digests, constitutes
+    legal, regulatory, cryptographic, or information-security advice, nor creates a solicitor–client
+    or advisory relationship. You should verify underlying records independently and obtain
+    qualified professional legal and technical advice before taking (or refraining from taking) any
+    operational, contractual, or regulatory action.
+  </p>
+</section>
+{% endblock %}

@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "includes/icons.html" import event_badge with context %}
+{% block title %}Event Cards | {{ brand_name }}{% endblock %}
+{% block description %}Human-reviewed Event Cards from our public cryptographic canary, linking key rotations, revocations, and algorithm shifts to SHA-256 evidence.{% endblock %}
+{% block og_title %}Published Event Cards | {{ brand_name }}{% endblock %}
+{% block og_description %}Human-reviewed Event Cards from our public cryptographic canary, linking key rotations, revocations, and algorithm shifts to SHA-256 evidence.{% endblock %}
+{% block og_image %}{{ og_image_url('brand') }}{% endblock %}
+
+{% block content %}
+<h1>Published Event Cards</h1>
+<p class="lead">
+  Each event card is a stable, citable record linking an observed cryptographic change to its raw
+  evidence, any announced rollout or incident report, and what remains uncertain.
+</p>
+
+{% if events %}
+  {% for ev in events %}
+    <article class="event-card significance-{{ ev.significance }}">
+      <div class="event-meta">
+        {{ event_badge(ev.significance) }}
+        <span class="mono">{{ ev.observed_at | utc }}</span>
+        <span class="mono muted">{{ ev.feed }}</span>
+        {% if ev.source %}
+          <a href="{{ url_for('public.source_detail', slug=ev.source.slug) }}">{{ ev.source.name }}</a>
+        {% endif %}
+      </div>
+      <h2><a href="{{ url_for('public.event_detail', slug=ev.slug) }}">{{ ev.title }}</a></h2>
+      <p>{{ ev.summary }}</p>
+      {% if ev.uncertainty_note %}
+        <div class="uncertainty-box"><strong>What remains uncertain:</strong> {{ ev.uncertainty_note }}</div>
+      {% endif %}
+    </article>
+  {% endfor %}
+  {% if events_page.pages > 1 %}
+  <div class="pagination">
+    {% if events_page.has_prev %}
+      <a href="{{ url_for('public.events_list', feed=selected_feed or None, page=events_page.prev_num) }}">← Newer</a>
+    {% endif %}
+    <span class="muted">Page {{ events_page.page }} of {{ events_page.pages }}</span>
+    {% if events_page.has_next %}
+      <a href="{{ url_for('public.events_list', feed=selected_feed or None, page=events_page.next_num) }}">Older →</a>
+    {% endif %}
+  </div>
+  {% endif %}
+{% else %}
+  <div class="card">
+    <p style="margin: 0;">
+      No published event cards yet while the initial baseline is being collected.
+      All live checks remain visible in the <a href="{{ url_for('public.checks_log') }}">public ping log</a>.
+    </p>
+  </div>
+{% endif %}
+{% endblock %}

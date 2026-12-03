@@ -1,0 +1,50 @@
+{% include "machine/llms.txt" %}
+
+---
+
+## Live Posture Rollup Across Enabled Authorities (Generated {{ generated_at }})
+
+| Slug | Authority | Operator | Feed | Kind | Signal | Collection health | Baseline | Checks | Latest Snapshot SHA-256 | Markdown | JSON |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+{%- for s in source_rows %}
+| `{{ s.slug }}` | {{ s.name }} | {{ s.operator }} | `{{ s.feed }}` | `{{ s.kind }}` | {% if s.signal_level is not none %}{{ s.signal_level }} · {% endif %}{{ s.signal_name }} | {{ s.collection_status }} | {{ s.history_days }}d/{{ s.baseline_days_required }}d ({{ "established" if s.baseline_mature else "Building baseline" }}) | {{ s.total_checks }} | {{ ("`" + s.latest_snapshot_sha256[:16] + "`") if s.latest_snapshot_sha256 else "—" }} | {{ s.markdown_url }} | {{ s.json_url }} |
+{%- endfor %}
+
+---
+
+## Latest Published Event Cards (Up to 50)
+{% if event_rows %}
+{%- for ev in event_rows %}
+### {{ ev.title }}
+
+- Slug: `{{ ev.slug }}`
+{% if ev.confirmed_compromise -%}
+- Editorial notice: Confirmed compromise
+{%- else -%}
+- Signal / significance: {{ ev.signal_level }} (`{{ ev.significance }}`)
+{%- endif %}
+- Feed: `{{ ev.feed }}`
+- Observed (UTC): {{ ev.observed_at }}
+{%- if ev.published_at %}
+- Published (UTC): {{ ev.published_at }}
+{%- endif %}
+{%- if ev.source %}
+- Authority: {{ ev.source.name }} ({{ ev.source.canonical_url }})
+{%- endif %}
+- Summary: {{ ev.summary }}
+{%- if ev.before_snapshot %}
+- Before Snapshot: `{{ ev.before_snapshot.sha256 }}` ({{ ev.before_snapshot.url }})
+{%- endif %}
+{%- if ev.after_snapshot %}
+- After Snapshot: `{{ ev.after_snapshot.sha256 }}` ({{ ev.after_snapshot.url }})
+{%- endif %}
+- Links: HTML {{ ev.canonical_url }} | Markdown {{ ev.markdown_url }} | JSON {{ ev.json_url }}
+
+{% endfor -%}
+{% else %}
+No published Event Cards recorded yet. All automated checks are logged transparently on {{ base_url }}/.
+{% endif %}
+
+## Provenance & Limits
+
+{{ coverage_limits }}

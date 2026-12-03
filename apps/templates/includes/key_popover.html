@@ -1,0 +1,39 @@
+{% macro key_popover(id, title, keys, snapshot=none, source_slug=none) %}
+<div id="{{ id }}" class="key-popover" popover role="dialog" aria-labelledby="{{ id }}-title">
+  <div class="key-popover-head">
+    <strong id="{{ id }}-title">{{ title }}</strong>
+    <button type="button" class="key-popover-close" popovertarget="{{ id }}" popovertargetaction="hide">Close</button>
+  </div>
+  {% for key in keys %}
+    <div class="key-popover-item">
+      <div class="key-popover-meta">
+        <span class="mono">{{ key.shape }}</span>
+        <span class="mono">kid {{ key.kid }}</span>
+      </div>
+      <div class="key-popover-row">
+        <span class="key-popover-thumb">RFC 7638 · {{ key.thumbprint }}</span>
+        <button type="button" class="key-popover-copy" data-copy-text="{{ key.thumbprint }}">Copy thumbprint</button>
+      </div>
+      <div class="key-popover-row">
+        <span>First seen {{ key.observed_age }} ago · {{ key.first_seen_at | utc }}</span>
+        {% if key.cert_age %}
+          <span>Certificate {{ key.cert_age }}{% if key.cert_expiry %} · {{ key.cert_expiry }}{% endif %}</span>
+        {% endif %}
+      </div>
+      {% if key.material_preview %}
+        <pre class="key-popover-material" aria-label="{{ key.material_label }}">{{ key.material_preview }}</pre>
+      {% endif %}
+    </div>
+  {% endfor %}
+  {% if snapshot or source_slug %}
+    <div class="key-popover-foot">
+      {% if source_slug %}
+        <a href="{{ url_for('public.source_detail', slug=source_slug) }}">Full key timeline →</a>
+      {% endif %}
+      {% if snapshot %}
+        <a class="mono" href="{{ url_for('public.snapshot_detail', sha256_prefix=snapshot.sha256[:16]) }}">Raw snapshot {{ snapshot.sha256[:12] }}</a>
+      {% endif %}
+    </div>
+  {% endif %}
+</div>
+{% endmacro %}

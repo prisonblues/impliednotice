@@ -1,0 +1,309 @@
+{% extends "base.html" %}
+{% from "includes/icons.html" import baseline_badge, confirmed_badge, numbered_badge %}
+{% block title %}Methodology &amp; Crypto Canary Matrix | {{ brand_name }}{% endblock %}
+{% block description %}How our cryptographic canary tracks RSA, ECDSA, ML-KEM, ML-DSA, AES, SHA, WebPKI, and DNSSEC shifts across signal levels 0 to 2.{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/live-charts.css') }}">
+{% endblock %}
+
+{% block content %}
+<h1>Methodology &amp; Coverage Boundaries</h1>
+<p class="lead">
+  A public cryptographic canary answers narrower questions than an internal incident investigation.
+  We publish our collection method, archived snapshots and every check outcome so readers can examine
+  the same evidence and distinguish routine operational changes from defensive shifts.
+</p>
+
+<section class="section card">
+  <h2>Signal Levels and Baseline History</h2>
+  <p>
+    We use current public observations and human review to assign a signal. Structural changes
+    can merit review from the first observed change. Cadence judgments require either a published
+    rotation schedule or sufficient history and healthy checks through the expected window.
+    Delayed or failed checks appear under Collection Health.
+  </p>
+  <div class="ladder-grid">
+    {% for lvl in signal_levels %}
+      <div class="ladder-step">
+        <div style="margin-bottom: 4px;">{{ numbered_badge(lvl) }}</div>
+        <div class="muted">{{ lvl.summary }}</div>
+      </div>
+    {% endfor %}
+  </div>
+  <p>{{ baseline_badge() }} Collection history is too short to establish the source’s usual cadence.</p>
+  <p>{{ confirmed_badge() }} A sourced notice identifies what a public disclosure has established.</p>
+</section>
+
+<section class="section card" id="rotation-cadence-method">
+  <h2>Signing-Key Rotation Cadence</h2>
+  <p>
+    A batch of newly observed signing keys counts once at the check that first saw them. We use key thumbprints, so a reappearing key contributes no introduction. Initial inventories and withdrawals are tracked separately. An interval with failed or missed checks has a gap because a change could have happened between observations.
+  </p>
+  <p>
+    The comparison divides the median of up to eight earlier valid intervals by the latest interval. It starts once an issuer has at least four earlier valid intervals and meets its configured baseline age. A pace of 2× means the latest interval took half as long as usual. The chart measures when keys became publicly visible. Its points link to the archived checks.
+  </p>
+</section>
+
+<section class="section card" id="security-strength-method">
+  <h2>Classical Security Strength</h2>
+  <p>
+    Bits of security estimate cryptanalytic work using known attacks at the time of assessment. The scale is logarithmic. An extra bit corresponds to roughly twice the work in that model. A breakthrough can reduce the expected cost even if the algorithm and key size stay the same.
+  </p>
+  <p>
+    NIST places RSA-1024 in the 80-bit-or-lower tier, RSA-2048 at 112 bits, RSA-3072 at 128 bits, and P-256 at 128 bits. We use conservative tiers for intermediate key lengths. The encryption series shows the AES key-search tier for recognized suites. Post-quantum key exchange has its own measurements.
+    <a href="https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-57pt1r5.pdf#page=67">NIST SP 800-57, Table 2</a>
+  </p>
+  <p>
+    The DNSSEC signing score uses SOA signatures validated through the chain to the root trust anchors. Published keys, advertised SSH ciphers, negotiated TLS ciphers, and certificate keys have separate evidence. The benchmark applies to the measured component. A score below it flags a technical gap against the benchmark. The numbered change signals track changes over time.
+    <a href="https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-81r3.pdf#page=31">NIST DNSSEC signing guidance</a>
+  </p>
+  <p>
+    The canary watches how operators respond when those assumptions may be changing. They can raise key sizes within the same algorithm family or switch families. Strength is shown per source, on each source page, against its benchmark. The homepage does not average strength across sources: a real event is a step change at a few operators, which an average would hide. An unusual move across independently managed systems is evidence for review. Explaining its cause takes separate evidence.
+  </p>
+  <p>
+    The change timeline has one row per source, grouped by independent operator. A small mark is a check that recorded a confirmed change; a larger mark is a published event. A band on a row means checks were missing or failing for more than twice the scheduled interval, so nothing can be said about that period. A shaded 72-hour window appears where unannounced published events in the same feed come from two or more independent operators.
+  </p>
+  <p>
+    The signing mix counts distinct bands of published sign-in and DNSSEC keys and presented TLS leaf keys. Each measured endpoint contributes one equal share, divided between its bands. A missing archived RSA size excludes the endpoint from the key-size mix for that day. An asterisk marks dates when the endpoints measured changed.
+  </p>
+</section>
+
+<section class="section wide-breakout" id="crypto-family-matrix">
+  <div class="section-head">
+    <h2>Cryptographic Family Signal Matrix</h2>
+    <span class="small muted">How the signals apply to each cryptographic family</span>
+  </div>
+  <p class="small muted" style="margin-top: 0; max-width: 86ch;">
+    Public configuration changes are evidence of operator behaviour, not direct proof of a mathematical
+    break. Ordinary maintenance, vendor defaults, shared CDN rollouts, and compliance deadlines often
+    produce visible shifts. The matrix below pairs each cryptographic family's escalation criteria
+    with both routine operational explanations and the cryptanalytic hypotheses a corroborated shift
+    would warrant investigating.
+  </p>
+  <div class="table-wrap">
+    <table class="family-matrix-table">
+      <thead>
+        <tr>
+          <th>Cryptographic Family</th>
+          <th>0 · Normal</th>
+          <th>1 · Notable shift</th>
+          <th>2 · Major shift</th>
+          <th>Possible Explanations</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>
+            <span class="family-name">RSA</span>
+            <span class="family-primitives">RSA-2048 / 3072 / 4096<br>RS256 · PS256</span>
+          </td>
+          <td class="family-col-normal">
+            Routine RSA-2048 key rollover retaining normal co-publication overlap (&ge; cache TTL), or an announced roadmap step logged in operator docs.
+          </td>
+          <td class="family-col-notable">
+            Unannounced jump from RSA-2048 &rarr; RSA-3072/4096, abrupt removal of active RSA keys with 0h overlap, or accelerated rotation bursts outside baseline cadence.
+          </td>
+          <td class="family-col-major">
+            Synchronised unannounced withdrawal of RSA-2048 signing keys across &ge;2 independent IdPs/operators (e.g. Google, Entra, Apple) within 72h, or abrupt complete RSA exit.
+          </td>
+          <td class="family-col-mode">
+            <strong>Operational:</strong> routine key-hygiene upgrade, HSM refresh, misconfigured rotation pipeline, or unannounced compliance update.<br>
+            <strong>Cryptanalytic hypotheses:</strong> classical factoring/NFS cost-scaling erosion (2048&rarr;3072/4096), RSA-specific break (RSA exit while ECDSA stays), or CRQC/Shor (joint RSA + ECDSA exit).
+          </td>
+        </tr>
+        <tr>
+          <td>
+            <span class="family-name">ECDSA / EdDSA</span>
+            <span class="family-primitives">P-256 / P-384 / P-521<br>Ed25519 · Ed448</span>
+          </td>
+          <td class="family-col-normal">
+            Scheduled ES256 or Ed25519 rollover with standard overlap, or planned RSA-2048 &rarr; ECDSA P-256 leaf migration matching published browser/CA schedules.
+          </td>
+          <td class="family-col-notable">
+            Unannounced curve upgrade (P-256 &rarr; P-384/P-521 or Ed25519 &rarr; Ed448), sudden withdrawal of ECDSA/Ed25519 host or OIDC keys, or zero-overlap eviction.
+          </td>
+          <td class="family-col-major">
+            Independent sovereign/global operators simultaneously evicting P-256/Ed25519 keys or jumping curve sizes/families (e.g. GOV.UK + SSH host keys + WebPKI) in &lt;72h.
+          </td>
+          <td class="family-col-mode">
+            <strong>Operational:</strong> planned CNSA 2.0 / NCSC curve-hardening, ACME/CA default profile change, or library/HSM replacement.<br>
+            <strong>Cryptanalytic hypotheses:</strong> nonce/implementation flaw, Pollard-rho margin tightening (curve jump), or ECC algebraic break / CRQC (whole-family exit).
+          </td>
+        </tr>
+        <tr>
+          <td>
+            <span class="family-name">ML-KEM (PQ KEX)</span>
+            <span class="family-primitives">X25519MLKEM768<br>mlkem768x25519 · sntrup761</span>
+          </td>
+          <td class="family-col-normal">
+            Announced onboarding of FIPS 203 hybrid groups (X25519MLKEM768 / mlkem768x25519), or single-POP transient middlebox fallback filtered by quorum.
+          </td>
+          <td class="family-col-notable">
+            Unannounced withdrawal of ML-KEM hybrid KEX on an edge/SSH stack, downgrade to classical-only X25519, or unexpected preference pivot to <span class="mono">sntrup761</span> / ML-KEM-1024.
+          </td>
+          <td class="family-col-major">
+            &ge;2 independent operators rolling back ML-KEM, moving to ML-KEM-1024, or switching to a non-lattice fallback within 72h.
+          </td>
+          <td class="family-col-mode">
+            <strong>Operational:</strong> middlebox/MTU interoperability rollback, CDN edge software regression, or OpenSSH/OpenSSL default list update.<br>
+            <strong>Cryptanalytic hypotheses:</strong> KEM decapsulation/side-channel bug, module-lattice (MLWE) break (rollback to classical or <span class="mono">sntrup761</span>), or BKZ lattice-reduction advance (768&rarr;1024).
+          </td>
+        </tr>
+        <tr>
+          <td>
+            <span class="family-name">ML-DSA / SLH-DSA (PQ Signatures)</span>
+            <span class="family-primitives">Not yet automated: a new or unrecognised key family is flagged for review; the rest of this row is editorial judgement.</span>
+            <span class="family-primitives">FIPS 204 ML-DSA<br>FIPS 205 SLH-DSA (SPHINCS+)</span>
+          </td>
+          <td class="family-col-normal">
+            Planned opt-in trial profiles, announced dual-signing roots, or standards-aligned PQ signature rollout across ACME/OIDC/software supply chains.
+          </td>
+          <td class="family-col-notable">
+            Unannounced emergency insertion of PQ signatures ahead of published timelines, or abrupt shift away from lattice-based ML-DSA toward stateless hash-based SLH-DSA.
+          </td>
+          <td class="family-col-major">
+            Corroborated multi-operator pivot from ML-DSA to SLH-DSA (or emergency PQ signing activation across CAs &amp; IdPs) inside a short window.
+          </td>
+          <td class="family-col-mode">
+            <strong>Operational:</strong> early standards interop testing, package-size tuning, or government procurement policy alignment.<br>
+            <strong>Cryptanalytic hypotheses:</strong> lattice signature weakness (ML-DSA &rarr; hash-based SLH-DSA pivot) or urgent classical-signature risk accelerating PQ deployment.
+          </td>
+        </tr>
+        <tr>
+          <td>
+            <span class="family-name">Symmetric Ciphers</span>
+            <span class="family-primitives">AES-128-GCM · AES-256-GCM<br>ChaCha20-Poly1305</span>
+          </td>
+          <td class="family-col-normal">
+            Routine TLS 1.3 / SSH cipher ordering maintenance or announced CNSA 2.0 compliance alignment on a published timetable.
+          </td>
+          <td class="family-col-notable">
+            Unannounced removal of AES-128-GCM (forcing AES-256-GCM only) or sudden demotion of all AES suites in favour of ChaCha20-Poly1305 on independent stacks.
+          </td>
+          <td class="family-col-major">
+            Independent TLS/SSH operators simultaneously dropping AES-128 or purging AES entirely in favour of ARX/ChaCha20 within 72h.
+          </td>
+          <td class="family-col-mode">
+            <strong>Operational:</strong> routine cipher-suite policy tightening, CPU/ARM fleet performance tuning, or vendor proxy upgrade.<br>
+            <strong>Cryptanalytic hypotheses:</strong> key-length/Grover safety-margin hardening (AES-128&rarr;256) or structural AES / hardware AES-NI fault class (AES&rarr;ChaCha20).
+          </td>
+        </tr>
+        <tr>
+          <td>
+            <span class="family-name">Cryptographic Hashes</span>
+            <span class="family-primitives">Partly automated: discovery algorithm lists and certificate signature hashes are diffed; SSH MAC changes are editorial judgement.</span>
+            <span class="family-primitives">SHA-256 · SHA-384 · SHA-512<br>SHA-3 / SHAKE</span>
+          </td>
+          <td class="family-col-normal">
+            Expected pairing of SHA-256 with P-256/RSA-2048 and SHA-384 with P-384/AES-256-GCM during planned protocol upgrades.
+          </td>
+          <td class="family-col-notable">
+            Unannounced removal of SHA-256 from OIDC <span class="mono">signing_alg_values</span>, SSH MAC/KEX hashes, or TLS 1.3 cipher suites (forcing SHA-384/SHA-512) without a key-family change.
+          </td>
+          <td class="family-col-major">
+            Coordinated unannounced SHA-256 withdrawal across independent identity, SSH, TLS, or DNSSEC operators within 72h.
+          </td>
+          <td class="family-col-mode">
+            <strong>Operational:</strong> side-effect of moving to P-384/AES-256 defaults, CNSA 2.0 compliance profiles, or library configuration cleanup.<br>
+            <strong>Cryptanalytic hypotheses:</strong> Merkle-Damg&aring;rd / SHA-256 collision or second-preimage advance (analogous to SHAttered for SHA-1).
+          </td>
+        </tr>
+        <tr>
+          <td>
+            <span class="family-name">WebPKI / CAs</span>
+            <span class="family-primitives">Mozilla OneCRL<br>Chrome CT Logs · ACME Profiles</span>
+          </td>
+          <td class="family-col-normal">
+            Compliance-linting revocations (serial entropy, EKU/CPS misissuance), scheduled CT temporal shard rollovers (<span class="mono">usable &rarr; readonly</span>), or announced ACME profile additions.
+          </td>
+          <td class="family-col-notable">
+            New OneCRL revocation citing <span class="mono">keyCompromise</span> or cryptographic weakness for an unexpired sub-CA, any Chrome/Apple CT log flipped to <span class="mono">rejected</span>, or unannounced ACME profile removal.
+          </td>
+          <td class="family-col-major">
+            Unannounced emergency OneCRL intermediate revocation corroborated by a Chrome/Apple CT log rejection or emergency ACME issuance restriction within 72h.
+          </td>
+          <td class="family-col-mode">
+            <strong>Operational:</strong> CABF baseline-requirements linting incident, CA business wind-down, CT log uptime/operator retirement, or planned short-lived profile change.<br>
+            <strong>Cryptanalytic / compromise hypotheses:</strong> CA private-key compromise, HSM signing incident, or emergency trust-chain distrust.
+          </td>
+        </tr>
+        <tr>
+          <td>
+            <span class="family-name">DNSSEC</span>
+            <span class="family-primitives">Root &amp; Sovereign TLD<br>DNSKEY / DS · TTL</span>
+          </td>
+          <td class="family-col-normal">
+            Scheduled ZSK rollovers with normal pre-publication overlap, or announced multi-month IANA / ccTLD KSK ceremony &amp; algorithm migration plans.
+          </td>
+          <td class="family-col-notable">
+            Unannounced KSK addition/removal, unexpected DNSKEY algorithm pivot (e.g. RSASHA256 &rarr; ECDSAP256/384 or Ed25519), or abrupt steep DNSKEY/DS TTL drop.
+          </td>
+          <td class="family-col-major">
+            Parallel unannounced KSK rollover, algorithm switch, or emergency TTL slash across the DNS Root and &ge;1 independent sovereign TLD (e.g. <span class="mono">.gov.uk</span>, <span class="mono">.gov</span>) within 72h.
+          </td>
+          <td class="family-col-mode">
+            <strong>Operational:</strong> registry backend migration, planned RSA&rarr;ECDSA packet-size optimisation, or scheduled HSM maintenance.<br>
+            <strong>Cryptanalytic / compromise hypotheses:</strong> rapid cache-drain ahead of an unscheduled trust-anchor swap (TTL drop) or sovereign/root key compromise.
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="section card">
+  <h2>How Public Cryptographic History Is Collected</h2>
+  <ul>
+    <li><strong>Authoritative discovery:</strong> On each due check we fetch the operator's OIDC discovery document (<code class="mono">/.well-known/openid-configuration</code>) to resolve the live <code class="mono">jwks_uri</code>, query WebPKI JSON/CSV feeds, probe unauthenticated SSH/TLS handshakes, and query DNSSEC DNSKEY/DS records over DNS-over-HTTPS in wire format.</li>
+    <li><strong>Cache-respecting fetches:</strong> We send <code class="mono">If-None-Match</code> / <code class="mono">If-Modified-Since</code> conditional headers and respect <code class="mono">Cache-Control: max-age</code> within bounded polling windows.</li>
+    <li><strong>Public-key identity (RFC 7638):</strong> Keys are tracked by their canonical SHA-256 JWK thumbprint (calculated over public key material, not just <code class="mono">kid</code> strings), alongside key type, bit length / curve, algorithm, X.509 <code class="mono">x5c</code> certificate validity when present, and co-publication overlap.</li>
+    <li><strong>Raw evidence and timestamps.</strong> Each successful check stores the bytes received: HTTP response bodies, the presented TLS certificate chain and handshake transcript, the SSH banner and <span class="mono">KEXINIT</span> packet, and DNS wire responses. A structured summary of each observation is what gets compared between checks. Daily commitments cover the summaries and a log of every check with the digests of its raw evidence. The <a href="{{ url_for('public.authenticity') }}">verification page</a> lists the external receipts. Checks made before this was introduced have summaries only.</li>
+    <li><strong>Confirmation before a candidate is drafted.</strong> A sign-in key change is reported once consecutive checks agree, so a key seen in a single response is recorded as transient. A TLS or SSH change is re-probed and counts as confirmed only when the second probe shows the same change; when the two probes disagree, both are kept and no candidate is drafted. A measurement that could not be taken is recorded as a gap and never becomes the comparison point.</li>
+    <li><strong>DNSSEC validation.</strong> Answers are validated from the pinned IANA root trust anchors down to the monitored zone, and each zone is reported as validated, self-consistent, bogus, unsigned or indeterminate. Two resolvers are queried and named on each check. A withdrawal is drafted only when both agree; records that validate to the root are authentic whichever resolver delivered them.</li>
+    <li><strong>One vantage point.</strong> Every check names the collector vantage that made it. There is currently one, so a change visible only from elsewhere on the network will not appear here.</li>
+    <li><strong>Baseline period.</strong> The headline reads &ldquo;Establishing baseline&rdquo; until at least half of the monitored sources have enough history to say what is usual for them.</li>
+    <li><strong>Human judgement stays human:</strong> Automated diffs open draft candidates. The number awaiting review is shown beside the headline signal, which reflects published events only. Publishing a plain-English Event Card requires human review so ordinary rotations and planned migrations are separated from disruptive trust withdrawals.</li>
+  </ul>
+</section>
+
+<section class="section card" id="editorial-policy">
+  <h2>Review and Corrections</h2>
+  <ul>
+    <li><strong>Who decides.</strong> A detector can only open a draft. A named person reads the evidence, checks for an operator announcement, and decides whether to publish, and at what level. There is currently one reviewer.</li>
+    <li><strong>How long it takes.</strong> {% if review_target_days %}We aim to review each candidate within {{ review_target_days }} day{{ '' if review_target_days == 1 else 's' }}. {% endif %}The homepage shows how many candidates are waiting and how old the oldest is, so a slow review is visible.</li>
+    <li><strong>What gets published.</strong> A published card states what was observed, links to the checks and archived bytes behind it, and says what the observation cannot establish. A change that matches an operator's announcement is published as routine with a link to the announcement.</li>
+    <li><strong>Corrections.</strong> A published card is never silently changed. Every edit is recorded, and a card edited after publication shows the date and kind of each revision. A card found to be wrong is corrected or withdrawn with a note saying why, and stays reachable at the same address.</li>
+    <li><strong>Operators and readers.</strong> If you run a monitored system, or think a card or a check is wrong, write to <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>. We will add an operator's public statement to the relevant card.</li>
+  </ul>
+</section>
+
+<section class="section card">
+  <h2>What Public Observation Cannot Prove</h2>
+  <ul>
+    <li>A key appearing in a JWKS document is available to <em>verifiers</em>; confirming active signing requires separate token evidence.</li>
+    <li>A day with no observed change confirms monitoring coverage for that day. It does not show the absence of private mitigations, unpublished research or changes outside the monitored set.</li>
+    <li>Announced migrations (such as Google's ECDSA leaf rollout and 2029 post-quantum target), routine rotations and shared CDN/supplier infrastructure can all explain visible changes without an underlying cryptographic break.</li>
+  </ul>
+</section>
+
+<section class="section">
+  <h2>Monitored Sources</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Source</th><th>Feed</th><th>Discovery Endpoint</th><th>Coverage Note</th></tr>
+      </thead>
+      <tbody>
+        {% for s in sources %}
+        <tr>
+          <td><a href="{{ url_for('public.source_detail', slug=s.slug) }}"><strong>{{ s.name }}</strong></a></td>
+          <td class="mono small">{{ s.feed }}</td>
+          <td class="mono small">{{ s.discovery_url }}</td>
+          <td class="small">{{ s.coverage_note }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

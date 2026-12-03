@@ -1,0 +1,117 @@
+{% from "includes/icons.html" import brand_mark, github_icon %}
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f5f0">
+  <title>{% block title %}{{ brand_name }}{% endblock %}</title>
+  <meta name="description" content="{% block description %}Public cryptographic canary tracking OIDC keys, WebPKI, TLS 1.3, SSH KEX, and DNSSEC with SHA-256 archived evidence.{% endblock %}">
+  <link rel="canonical" href="{{ canonical_url }}">
+
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon.svg') }}">
+  <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='img/favicon-32.png') }}">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='img/apple-touch-icon.png') }}">
+
+  <meta property="og:type" content="{% block og_type %}website{% endblock %}">
+  <meta property="og:site_name" content="{{ brand_name }}">
+  <meta property="og:locale" content="en_GB">
+  <meta property="og:url" content="{{ canonical_url }}">
+  <meta property="og:title" content="{% block og_title %}{{ self.title() }}{% endblock %}">
+  <meta property="og:description" content="{% block og_description %}{{ self.description() }}{% endblock %}">
+  <meta property="og:image" content="{% block og_image %}{{ default_og_image }}{% endblock %}">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="{% block og_image_alt %}{{ default_og_image_alt }}{% endblock %}">
+  {% block og_article_meta %}{% endblock %}
+  <meta name="twitter:card" content="summary_large_image">
+  {% if twitter_site %}<meta name="twitter:site" content="{{ twitter_site }}">{% endif %}
+
+  <link rel="alternate" type="application/atom+xml" title="{{ brand_name }} | {{ digest_name }}" href="{{ url_for('public.atom_feed') }}">
+  {% for link in agent_discovery_links %}
+  <link rel="{{ link.rel }}" type="{{ link.type }}" title="{{ link.title }}" href="{{ link.href }}">
+  {% endfor %}
+
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/site.css') }}">
+  <script src="{{ url_for('static', filename='js/glossary-popovers.js') }}" defer></script>
+  {# A deployment can add its own head markup by shipping this optional include. #}
+  {% include 'includes/deployment_head.html' ignore missing %}
+  {% block head %}{% endblock %}
+  {% block jsonld %}{% include "includes/jsonld.html" %}{% endblock %}
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="{{ url_for('public.index') }}">
+        {{ brand_mark(28) }}
+        <span class="brand-name">{{ brand_name }}</span>
+      </a>
+      <nav class="nav" aria-label="Main navigation">
+        <a href="{{ url_for('public.index') }}"{% if request.endpoint == 'public.index' %} class="active"{% endif %}>Live Watch</a>
+        <a href="{{ url_for('public.events_list') }}"{% if request.endpoint in ('public.events_list', 'public.event_detail') %} class="active"{% endif %}>Events</a>
+        <a href="{{ url_for('public.methodology') }}"{% if request.endpoint == 'public.methodology' %} class="active"{% endif %}>Methodology</a>
+        <a href="{{ url_for('public.authenticity') }}"{% if request.endpoint == 'public.authenticity' %} class="active"{% endif %}>Authenticity</a>
+        <a href="{{ url_for('public.glossary') }}"{% if request.endpoint == 'public.glossary' %} class="active"{% endif %}>Glossary</a>
+        <a href="{{ url_for('public.about') }}"{% if request.endpoint == 'public.about' %} class="active"{% endif %}>About</a>
+        {% if repo_url %}
+          <a href="{{ repo_url }}" class="nav-github" rel="noopener noreferrer" aria-label="Source code on GitHub ({{ repo_url }})" title="Open-source repository on GitHub">
+            {{ github_icon(16) }}
+          </a>
+        {% endif %}
+        {% if is_debug %}
+          <a href="{{ url_for('review.dashboard') }}" class="mono">[Review]</a>
+        {% endif %}
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="container">
+      {% if config.get('SIMULATION_PREVIEW') %}
+        <p class="flash" role="note"><strong>Simulated data.</strong> This preview contains fictional checks, key changes and evidence.</p>
+      {% endif %}
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+          <div class="flash {% if category == 'error' %}flash-error{% endif %}">{{ message }}</div>
+        {% endfor %}
+      {% endwith %}
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-rows">
+        <div class="footer-row footer-identity">
+          <strong>{{ brand_name }}</strong> · Public cryptographic evidence archive by
+          <a href="{{ author_url }}" rel="noopener noreferrer">{{ author_name }}</a>.
+        </div>
+        <div class="footer-row">
+          <span class="footer-label">Observatory</span>
+          <a href="{{ url_for('public.index') }}">Live Watch</a> ·
+          <a href="{{ url_for('public.events_list') }}">Events</a> ·
+          <a href="{{ url_for('public.checks_log') }}">Ping Log</a> ·
+          <a href="{{ url_for('public.methodology') }}">Methodology</a> ·
+          <a href="{{ url_for('public.authenticity') }}">Authenticity</a> ·
+          <a href="{{ url_for('public.glossary') }}">Glossary</a> ·
+          <a href="{{ url_for('public.about') }}">About &amp; Disclaimer</a>
+        </div>
+        <div class="footer-row">
+          <span class="footer-label">Data &amp; Source</span>
+          <a href="{{ url_for('public.api_status') }}">status.json</a> ·
+          <a href="{{ url_for('public.api_anchors') }}">anchors.json</a> ·
+          <a href="{{ url_for('public.atom_feed') }}">Atom Feed</a> ·
+          <a href="{{ url_for('machine.llms_txt') }}" rel="alternate" type="text/plain">Agent guide</a>
+          {% if repo_url %} ·
+          <a href="{{ repo_url }}" class="inline-icon-link" rel="noopener noreferrer">{{ github_icon(14) }} GitHub</a>{% endif %}
+        </div>
+      </div>
+      <div class="footer-meta mono">
+        {% if git_sha %}{{ git_sha[:8] }} · {% endif %}{{ site_domain }}
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
