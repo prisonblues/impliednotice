@@ -6,7 +6,7 @@
 # delete rows, run DDL, or drop the append-only triggers.
 services:
   db:
-    image: postgres:15-alpine
+    image: postgres:19-alpine
     container_name: impliednotice-db
     restart: "no"
     environment:
@@ -26,7 +26,7 @@ services:
   db-roles:
     # Creates or refreshes the restricted role on every `up`, so it also covers a
     # database volume that already exists.
-    image: postgres:15-alpine
+    image: postgres:19-alpine
     restart: "no"
     environment:
       PGPASSWORD: secret
